@@ -56,7 +56,7 @@ git push -u origin main
 Once deployed to `https://your-project.vercel.app`:
 - Health check: `https://your-project.vercel.app/api/v1/health` → `{"status":"ok","database":"connected"}`
 - Web Portals: `https://your-project.vercel.app/login`
-- Background Outbox Cron: `vercel.json` schedules `/api/v1/internal/outbox/process` every 5 minutes using `CRON_SECRET` (`Authorization: Bearer <CRON_SECRET>`). Workers claim jobs atomically with `FOR UPDATE SKIP LOCKED`, explicit `locked_by` ownership, a 60s lease, bounded retries (`max_attempts`), 5s/10s SMTP timeouts, and an 8s per-invocation batch budget.
+- Background Outbox Cron: `vercel.json` schedules `/api/v1/internal/outbox/process` daily (`0 0 * * *`, compatible with Vercel Hobby; on Vercel Pro or via an external scheduler you can trigger it every 5 minutes) using `CRON_SECRET` (`Authorization: Bearer <CRON_SECRET>`). Workers claim jobs atomically with `FOR UPDATE SKIP LOCKED`, explicit `locked_by` ownership, a 60s lease, bounded retries (`max_attempts`), 5s/10s SMTP timeouts, and an 8s per-invocation batch budget.
   - **Delivery Semantics:** Outbox processing provides **at-least-once** delivery, not exactly-once SMTP delivery. If a worker crashes or loses network connectivity after an SMTP server accepts a message but before the database `COMPLETED` commit, or if delivery exceeds the 60s lease, another worker may reclaim and re-send the email.
 - OpenAPI Swagger Docs (`/api/v1/docs`) are intentionally disabled when `NODE_ENV=production`.
 
