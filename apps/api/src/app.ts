@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -6,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
+import { processPendingOutboxJobs } from './lib/outbox.js';
 import { requestContextMiddleware } from './middleware/requestContext.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { openApiSpec } from './docs/openapi.js';
@@ -92,8 +94,40 @@ export function createApp() {
     }
   });
 
-  app.get('/api/v1/openapi.json', (_req, res) => res.json(openApiSpec));
-  app.use('/api/v1/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+  if (env.NODE_ENV !== 'production') {
+    app.get('/api/v1/openapi.json', (_req, res) => res.json(openApiSpec));
+    app.use('/api/v1/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+  }
+
+  // Authenticated cron/worker endpoint for serverless environments (e.g. Vercel Cron)
+  app.all('/api/v1/internal/outbox/process', async (req, res, next) => {
+    try {
+      if (req.method !== 'GET' && req.method !== 'POST') {
+        res.status(405).json({ error: { code: 'METHOD_NOT_ALLOWED', message: 'Use GET or POST' } });
+        return;
+      }
+      if (!env.CRON_SECRET) {
+        res.status(503).json({
+          error: { code: 'CRON_NOT_CONFIGURED', message: 'CRON_SECRET is not configured' },
+        });
+        return;
+      }
+      const authHeader = req.header('authorization') || '';
+      const expected = `Bearer ${env.CRON_SECRET}`;
+      const a = Buffer.from(authHeader);
+      const b = Buffer.from(expected);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        res.status(401).json({
+          error: { code: 'UNAUTHORIZED', message: 'Invalid cron authorization' },
+        });
+        return;
+      }
+      const processed = await processPendingOutboxJobs(25);
+      res.json({ ok: true, processed });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/business', businessRouter);

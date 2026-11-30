@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Sliders } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { LoadingPanel } from '../../components/ui';
+import { LoadingPanel, PageEnter } from '../../components/ui';
 
 export function SuperAdminConfigPage() {
   const qc = useQueryClient();
   const { refetchAuth } = useAuth();
   const [auditFilter, setAuditFilter] = useState('');
+  const [errNotice, setErrNotice] = useState('');
 
   const { data: settingsData, isLoading } = useQuery({
     queryKey: ['superadmin-settings'],
@@ -43,9 +44,11 @@ export function SuperAdminConfigPage() {
     mutationFn: (nextFlags: Record<string, unknown>) =>
       api.put('/superadmin/settings/feature_flags', { valueJson: nextFlags }),
     onSuccess: async () => {
+      setErrNotice('');
       qc.invalidateQueries({ queryKey: ['superadmin-settings'] });
       await refetchAuth();
     },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Failed to update flags'),
   });
 
   if (isLoading) return <LoadingPanel label="Loading platform configuration..." />;
@@ -58,15 +61,20 @@ export function SuperAdminConfigPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
           Platform Configuration & Immutable Audit Log
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
           Manage global feature flags, maintenance mode, and review append-only security events
         </p>
       </div>
+      {errNotice && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+          {errNotice}
+        </div>
+      )}
 
       {/* Feature Flags */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
@@ -137,6 +145,6 @@ export function SuperAdminConfigPage() {
           </table>
         </div>
       </div>
-    </div>
+    </PageEnter>
   );
 }

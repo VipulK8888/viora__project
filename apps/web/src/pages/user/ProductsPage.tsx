@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Edit3, Package, Plus, RotateCcw, Search } from 'lucide-react';
+import { Archive, Edit3, Package, Plus, RotateCcw } from 'lucide-react';
 import { api } from '../../lib/api';
 import {
   EmptyState,
   LoadingPanel,
   Modal,
   Money,
+  PageEnter,
   PaginationBar,
+  SearchInput,
   StatusBadge,
 } from '../../components/ui';
 
@@ -127,54 +129,55 @@ export function ProductsPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <PageEnter className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
             Products & Services
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             Maintain pricing, GST tax slabs, HSN/SAC codes, and optional inventory counts
           </p>
         </div>
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#FF6A2B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#e5581c]"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#e5581c]"
         >
           <Plus className="h-4 w-4" /> Add Item
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-        <div className="relative min-w-60 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search by item name, SKU, or HSN/SAC..."
-            className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm"
-          />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+        <SearchInput
+          value={q}
+          onChange={(v) => {
+            setQ(v);
+            setPage(1);
+          }}
+          placeholder="Search by item name, SKU, or HSN/SAC..."
+        />
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as 'ALL' | 'PRODUCT' | 'SERVICE')}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-[#0D1A33]"
+            onChange={(e) => {
+              setTypeFilter(e.target.value as 'ALL' | 'PRODUCT' | 'SERVICE');
+              setPage(1);
+            }}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#0D1A33] focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
           >
             <option value="ALL">All Types</option>
             <option value="PRODUCT">Products Only</option>
             <option value="SERVICE">Services Only</option>
           </select>
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
             <button
               type="button"
-              onClick={() => setArchivedTab('false')}
-              className={`rounded-lg px-3 py-1.5 ${
+              onClick={() => {
+                setArchivedTab('false');
+                setPage(1);
+              }}
+              className={`rounded-md px-3 py-1 ${
                 archivedTab === 'false' ? 'bg-[#0D1A33] text-white' : 'text-slate-600'
               }`}
             >
@@ -182,8 +185,11 @@ export function ProductsPage() {
             </button>
             <button
               type="button"
-              onClick={() => setArchivedTab('true')}
-              className={`rounded-lg px-3 py-1.5 ${
+              onClick={() => {
+                setArchivedTab('true');
+                setPage(1);
+              }}
+              className={`rounded-md px-3 py-1 ${
                 archivedTab === 'true' ? 'bg-[#0D1A33] text-white' : 'text-slate-600'
               }`}
             >
@@ -492,6 +498,6 @@ export function ProductsPage() {
           </div>
         </form>
       </Modal>
-    </div>
+    </PageEnter>
   );
 }

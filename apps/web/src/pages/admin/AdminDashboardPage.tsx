@@ -35,68 +35,68 @@ export function AdminDashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
-            Platform Operations Dashboard
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
+            Platform operations dashboard
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             Account onboarding health, support backlog, and delivery jobs (routine tenant revenue hidden)
           </p>
         </div>
         <div className="flex gap-2">
           <Link
             to="/admin/tickets"
-            className="rounded-xl bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white"
+            className="rounded-lg bg-[#FF6A2B] px-3.5 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-[#e5581c] transition-colors"
           >
-            Triage Tickets ({data.kpis.openTickets + data.kpis.escalatedTickets})
+            Triage tickets ({data.kpis.openTickets + data.kpis.escalatedTickets})
           </Link>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          title="Active Businesses"
+          title="Active businesses"
           value={data.kpis.activeBusinesses}
           subtitle={`${data.kpis.suspendedBusinesses} suspended`}
-          icon={<Building2 className="h-5 w-5 text-[#0D1A33]" />}
+          icon={<Building2 className="h-4.5 w-4.5 text-[#0D1A33]" />}
           accent="navy"
         />
         <StatCard
-          title="Active Users"
+          title="Active users"
           value={data.kpis.activeUsers}
           subtitle={`${data.kpis.pendingUsers} pending verification`}
-          icon={<Users className="h-5 w-5 text-[#8FB4E3]" />}
+          icon={<Users className="h-4.5 w-4.5 text-[#8FB4E3]" />}
           accent="blue"
         />
         <StatCard
-          title="Ticket Backlog"
+          title="Ticket backlog"
           value={data.kpis.openTickets}
           subtitle={`${data.kpis.escalatedTickets} escalated to Super Admin`}
-          icon={<HelpCircle className="h-5 w-5 text-[#FF6A2B]" />}
+          icon={<HelpCircle className="h-4.5 w-4.5 text-[#FF6A2B]" />}
           accent="orange"
         />
         <StatCard
-          title="Failed Outbox Jobs"
+          title="Failed outbox jobs"
           value={data.kpis.failedJobs}
           subtitle={`${data.kpis.pendingApprovals} governance requests pending`}
-          icon={<ShieldAlert className="h-5 w-5 text-rose-600" />}
+          icon={<ShieldAlert className="h-4.5 w-4.5 text-rose-600" />}
           accent={data.kpis.failedJobs > 0 ? 'rose' : 'emerald'}
         />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         <div className="flex items-center gap-2 border-b border-slate-100 px-6 py-4">
           <Activity className="h-4 w-4 text-[#FF6A2B]" />
-          <h2 className="font-display text-base font-bold text-[#0D1A33]">
-            Recent Operations Audit Log
+          <h2 className="font-display text-sm font-semibold text-[#0D1A33]">
+            Recent operations audit log
           </h2>
         </div>
         <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
+          <thead className="bg-slate-50/80 text-xs font-medium text-slate-600 border-b border-slate-100">
             <tr>
-              <th className="px-6 py-3">Action</th>
-              <th className="px-6 py-3">Actor</th>
-              <th className="px-6 py-3">Resource</th>
-              <th className="px-6 py-3 text-right">Timestamp</th>
+              <th className="px-6 py-3 font-medium">Action</th>
+              <th className="px-6 py-3 font-medium">Actor</th>
+              <th className="px-6 py-3 font-medium">Resource</th>
+              <th className="px-6 py-3 text-right font-medium">Timestamp</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

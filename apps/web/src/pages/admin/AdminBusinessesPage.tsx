@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, KeyRound, Search, ShieldAlert } from 'lucide-react';
 import { api } from '../../lib/api';
-import { LoadingPanel, Modal, Money, StatusBadge } from '../../components/ui';
+import { LoadingPanel, Modal, Money, PageEnter, StatusBadge } from '../../components/ui';
 
 interface AdminBusinessRow {
   id: string;
@@ -27,6 +27,7 @@ export function AdminBusinessesPage() {
   const [reason, setReason] = useState('');
   const [durationMinutes, setDurationMinutes] = useState('60');
   const [notice, setNotice] = useState('');
+  const [errNotice, setErrNotice] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-businesses', q, statusFilter],
@@ -81,27 +82,31 @@ export function AdminBusinessesPage() {
           reqModal!.type === 'SENSITIVE_SUPPORT_ACCESS' ? Number(durationMinutes) : undefined,
       }),
     onSuccess: () => {
+      setErrNotice('');
       setReqModal(null);
       setReason('');
       setNotice('Governance request submitted for Super Admin approval.');
       setTimeout(() => setNotice(''), 4000);
       qc.invalidateQueries({ queryKey: ['admin-businesses'] });
     },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Request failed'),
   });
 
   const sendResetMutation = useMutation({
     mutationFn: (userId: string) =>
       api.post<{ message: string }>(`/admin/users/${userId}/send-reset`),
     onSuccess: (res) => {
+      setErrNotice('');
       setNotice(res.message);
       setTimeout(() => setNotice(''), 4000);
     },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Failed to send reset'),
   });
 
   return (
-    <div className="space-y-5">
+    <PageEnter className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
           Business Metadata Directory
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
@@ -251,8 +256,9 @@ export function AdminBusinessesPage() {
                     </div>
                     <button
                       type="button"
+                      disabled={sendResetMutation.isPending}
                       onClick={() => sendResetMutation.mutate(m.user.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-[#0D1A33] hover:bg-slate-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-[#0D1A33] hover:bg-slate-50 disabled:opacity-50"
                     >
                       <KeyRound className="h-3 w-3 text-[#FF6A2B]" /> Send Password Reset
                     </button>
@@ -336,23 +342,25 @@ export function AdminBusinessesPage() {
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
+          {errNotice && <p className="text-xs text-rose-600">{errNotice}</p>}
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setReqModal(null)}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm"
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white"
+              disabled={submitAccessReq.isPending}
+              className="rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              Submit to Super Admin
+              {submitAccessReq.isPending ? 'Submitting...' : 'Submit to Super Admin'}
             </button>
           </div>
         </form>
       </Modal>
-    </div>
+    </PageEnter>
   );
 }

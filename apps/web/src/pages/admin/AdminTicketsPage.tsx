@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Send } from 'lucide-react';
+import { Paperclip, Send } from 'lucide-react';
 import { api } from '../../lib/api';
-import { LoadingPanel, Modal, StatusBadge } from '../../components/ui';
+import { LoadingPanel, Modal, PageEnter, StatusBadge } from '../../components/ui';
 
 export function AdminTicketsPage() {
   const qc = useQueryClient();
@@ -10,6 +10,7 @@ export function AdminTicketsPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-tickets', statusFilter],
@@ -48,6 +49,7 @@ export function AdminTicketsPage() {
             createdAt: string;
             sender: { name: string };
           }>;
+          attachments?: Array<{ id: string; originalName: string; sizeBytes: number }>;
         };
       }>(`/admin/tickets/${activeId}`),
     enabled: Boolean(activeId),
@@ -57,26 +59,30 @@ export function AdminTicketsPage() {
     mutationFn: (payload: Record<string, unknown>) =>
       api.patch(`/admin/tickets/${activeId}`, payload),
     onSuccess: () => {
+      setActionError('');
       qc.invalidateQueries({ queryKey: ['admin-tickets'] });
       qc.invalidateQueries({ queryKey: ['admin-ticket-detail', activeId] });
     },
+    onError: (err) => setActionError(err instanceof Error ? err.message : 'Ticket update failed'),
   });
 
   const replyMutation = useMutation({
     mutationFn: () =>
       api.post(`/admin/tickets/${activeId}/reply`, { body: replyBody, isInternalNote }),
     onSuccess: () => {
+      setActionError('');
       setReplyBody('');
       qc.invalidateQueries({ queryKey: ['admin-ticket-detail', activeId] });
       qc.invalidateQueries({ queryKey: ['admin-tickets'] });
     },
+    onError: (err) => setActionError(err instanceof Error ? err.message : 'Failed to send reply'),
   });
 
   return (
-    <div className="space-y-5">
+    <PageEnter className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
             Support Ticket Triage
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
@@ -159,27 +165,30 @@ export function AdminTicketsPage() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={patchTicket.isPending}
                 onClick={() => patchTicket.mutate({ assignToMe: true, status: 'IN_PROGRESS' })}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#0D1A33]"
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#0D1A33] disabled:opacity-50"
               >
                 Assign to Me
               </button>
               <button
                 type="button"
+                disabled={patchTicket.isPending}
                 onClick={() => patchTicket.mutate({ status: 'RESOLVED' })}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white"
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
               >
                 Mark Resolved
               </button>
               <button
                 type="button"
+                disabled={patchTicket.isPending}
                 onClick={() =>
                   patchTicket.mutate({
                     status: 'ESCALATED',
                     escalatedReason: 'Escalated by Admin for Super Admin review',
                   })
                 }
-                className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white"
+                className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
               >
                 Escalate to Super Admin
               </button>
@@ -209,6 +218,20 @@ export function AdminTicketsPage() {
               ))}
             </div>
 
+            {detail.ticket.attachments && detail.ticket.attachments.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {detail.ticket.attachments.map((att) => (
+                  <a
+                    key={att.id}
+                    href={`/api/v1/tickets/attachments/${att.id}/download`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-[#0D1A33] hover:bg-slate-100"
+                  >
+                    <Paperclip className="h-3 w-3" /> {att.originalName}
+                  </a>
+                ))}
+              </div>
+            )}
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -234,17 +257,19 @@ export function AdminTicketsPage() {
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white"
+                  disabled={replyMutation.isPending}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  <Send className="h-4 w-4" /> Reply
+                  <Send className="h-4 w-4" /> {replyMutation.isPending ? 'Sending...' : 'Reply'}
                 </button>
               </div>
+              {actionError && <p className="text-xs text-rose-600">{actionError}</p>}
             </form>
           </div>
         ) : (
           <LoadingPanel label="Loading ticket..." />
         )}
       </Modal>
-    </div>
+    </PageEnter>
   );
 }

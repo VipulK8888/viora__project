@@ -293,8 +293,14 @@ export async function generateInvoicePdfBuffer(data: InvoicePdfInput): Promise<B
     y += 22;
 
     data.items.forEach((item, index) => {
-      const descHeight = item.itemDescription ? 11 : 0;
-      const rowHeight = (data.template === 'COMPACT' ? 20 : 24) + descHeight + rowPad;
+      doc.font('Helvetica-Bold').fontSize(8.5);
+      const nameHeight = doc.heightOfString(item.itemName, { width: colWidths[1]! - 8 });
+      let descHeight = 0;
+      if (item.itemDescription) {
+        doc.font('Helvetica').fontSize(7.5);
+        descHeight = doc.heightOfString(item.itemDescription, { width: colWidths[1]! - 8 }) + 2;
+      }
+      const rowHeight = Math.max(data.template === 'COMPACT' ? 20 : 24, nameHeight + descHeight + 10) + rowPad;
       if (y + rowHeight > doc.page.height - 170) {
         doc.addPage();
         y = 40;
@@ -327,7 +333,7 @@ export async function generateInvoicePdfBuffer(data: InvoicePdfInput): Promise<B
           .fillColor(MUTED)
           .font('Helvetica')
           .fontSize(7.5)
-          .text(item.itemDescription, cx, ty + 11, { width: colWidths[1]! - 8 });
+          .text(item.itemDescription, cx, doc.y + 1, { width: colWidths[1]! - 8 });
       }
       cx += colWidths[1]!;
 
@@ -651,17 +657,26 @@ export async function generateSalesReportPdfBuffer(input: {
     });
 
     y += 116;
-    doc.rect(36, y, w, 22).fill(NAVY);
-    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.5);
-    doc.text('Period', 44, y + 7, { width: 90 });
-    doc.text('Invoices', 134, y + 7, { width: 65, align: 'right' });
-    doc.text('Taxable', 205, y + 7, { width: 95, align: 'right' });
-    doc.text('GST', 305, y + 7, { width: 80, align: 'right' });
-    doc.text('Total Sales', 390, y + 7, { width: 80, align: 'right' });
-    doc.text('Collected', 475, y + 7, { width: 78, align: 'right' });
+    const drawReportHeader = (topY: number) => {
+      doc.rect(36, topY, w, 22).fill(NAVY);
+      doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8.5);
+      doc.text('Period', 44, topY + 7, { width: 90 });
+      doc.text('Invoices', 134, topY + 7, { width: 65, align: 'right' });
+      doc.text('Taxable', 205, topY + 7, { width: 95, align: 'right' });
+      doc.text('GST', 305, topY + 7, { width: 80, align: 'right' });
+      doc.text('Total Sales', 390, topY + 7, { width: 80, align: 'right' });
+      doc.text('Collected', 475, topY + 7, { width: 78, align: 'right' });
+    };
 
+    drawReportHeader(y);
     y += 22;
     for (const r of input.monthlyRows) {
+      if (y + 22 > doc.page.height - 40) {
+        doc.addPage();
+        y = 36;
+        drawReportHeader(y);
+        y += 22;
+      }
       doc.rect(36, y, w, 22).fillAndStroke('#FFFFFF', BORDER);
       doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(8.5).text(r.period, 44, y + 7, { width: 90 });
       doc

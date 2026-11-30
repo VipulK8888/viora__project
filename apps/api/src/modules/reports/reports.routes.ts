@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { PERMISSIONS, derivePaymentMetrics } from '@viora/shared';
 import { prisma } from '../../lib/prisma.js';
 import { generateSalesReportPdfBuffer } from '../../lib/pdf.js';
+import { parseOptionalDate } from '../../lib/query.js';
 import {
   authenticateSession,
   requireActiveBusiness,
@@ -14,11 +15,11 @@ export const reportsRouter = Router();
 reportsRouter.use(authenticateSession, requireActiveBusiness);
 
 function parseDateRange(fromParam?: unknown, toParam?: unknown) {
-  const to = toParam ? new Date(String(toParam)) : new Date();
+  const to = parseOptionalDate(toParam, 'to') ?? new Date();
   to.setUTCHours(23, 59, 59, 999);
-  const from = fromParam
-    ? new Date(String(fromParam))
-    : new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth() - 5, 1));
+  const from =
+    parseOptionalDate(fromParam, 'from') ??
+    new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth() - 5, 1));
   from.setUTCHours(0, 0, 0, 0);
   return { from, to };
 }
@@ -446,7 +447,10 @@ reportsRouter.get('/sales/export.csv', requirePermission(PERMISSIONS.REPORTS_EXP
     ].join(',');
 
     const escapeCsv = (val: string | null | undefined) => {
-      const s = String(val ?? '');
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) {
+        s = `'${s}`;
+      }
       return `"${s.replace(/"/g, '""')}"`;
     };
 

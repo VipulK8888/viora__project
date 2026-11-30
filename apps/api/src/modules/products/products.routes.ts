@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PERMISSIONS, productSchema } from '@viora/shared';
 import { prisma } from '../../lib/prisma.js';
 import { recordAuditEvent } from '../../lib/audit.js';
+import { parsePagination } from '../../lib/query.js';
 import {
   authenticateSession,
   requireActiveBusiness,
@@ -22,11 +23,22 @@ productsRouter.get('/', requirePermission(PERMISSIONS.PRODUCTS_READ), async (req
     const type = String(req.query.type ?? 'ALL').toUpperCase();
     const archivedParam = String(req.query.archived ?? 'false');
     const lowStockOnly = req.query.lowStock === 'true';
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 25)));
+    const { page, pageSize } = parsePagination(req.query, 25);
+
+    let lowStockIds: string[] | undefined;
+    if (lowStockOnly) {
+      const matching = await prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM products
+        WHERE business_id = ${businessId}
+          AND track_stock = true
+          AND stock_quantity <= low_stock_threshold
+      `;
+      lowStockIds = matching.map((m) => m.id);
+    }
 
     const where = {
       businessId,
+      ...(lowStockIds !== undefined ? { id: { in: lowStockIds } } : {}),
       ...(archivedParam === 'true'
         ? { isArchived: true }
         : archivedParam === 'false'
@@ -45,7 +57,7 @@ productsRouter.get('/', requirePermission(PERMISSIONS.PRODUCTS_READ), async (req
         : {}),
     };
 
-    const [total, rawItems] = await Promise.all([
+    const [total, items] = await Promise.all([
       prisma.product.count({ where }),
       prisma.product.findMany({
         where,
@@ -54,12 +66,6 @@ productsRouter.get('/', requirePermission(PERMISSIONS.PRODUCTS_READ), async (req
         take: pageSize,
       }),
     ]);
-
-    const items = lowStockOnly
-      ? rawItems.filter(
-          (p) => p.trackStock && Number(p.stockQuantity) <= Number(p.lowStockThreshold),
-        )
-      : rawItems;
 
     res.json({
       items: items.map((p) => ({

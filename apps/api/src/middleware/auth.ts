@@ -130,6 +130,24 @@ export function verifyCsrf(req: Request, _res: Response, next: NextFunction) {
   return next();
 }
 
+export function isMfaVerificationPending(auth: AuthContext): boolean {
+  if (!env.ENABLE_MFA) return false;
+  const isPrivileged = auth.platformRole === 'ADMIN' || auth.platformRole === 'SUPER_ADMIN';
+  if (isPrivileged && !auth.mfaVerifiedAt) return true;
+  if (auth.mfaEnabled && !auth.mfaVerifiedAt) return true;
+  return false;
+}
+
+export function requireMfaVerified(req: Request, _res: Response, next: NextFunction) {
+  if (!req.auth) {
+    return next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
+  }
+  if (isMfaVerificationPending(req.auth)) {
+    return next(new AppError(403, 'MFA_REQUIRED', 'MFA verification is required'));
+  }
+  return next();
+}
+
 export function requirePortal(allowedRoles: PlatformRoleType[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!req.auth) {
@@ -138,11 +156,7 @@ export function requirePortal(allowedRoles: PlatformRoleType[]) {
     if (!allowedRoles.includes(req.auth.platformRole)) {
       return next(new AppError(403, 'FORBIDDEN', 'You do not have access to this portal'));
     }
-    if (
-      env.ENABLE_MFA &&
-      (req.auth.platformRole === 'ADMIN' || req.auth.platformRole === 'SUPER_ADMIN') &&
-      !req.auth.mfaVerifiedAt
-    ) {
+    if (isMfaVerificationPending(req.auth)) {
       return next(
         new AppError(403, 'MFA_REQUIRED', 'MFA verification is required for privileged portals'),
       );
@@ -154,6 +168,9 @@ export function requirePortal(allowedRoles: PlatformRoleType[]) {
 export function requireActiveBusiness(req: Request, _res: Response, next: NextFunction) {
   if (!req.auth) {
     return next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
+  }
+  if (isMfaVerificationPending(req.auth)) {
+    return next(new AppError(403, 'MFA_REQUIRED', 'MFA verification is required'));
   }
   if (!req.auth.activeBusinessId) {
     return next(

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { LoadingPanel, StatusBadge } from '../../components/ui';
+import { LoadingPanel, PageEnter, StatusBadge } from '../../components/ui';
 
 type SettingsTab = 'profile' | 'tax' | 'bank' | 'templates' | 'staff' | 'security';
 
@@ -22,6 +22,12 @@ export function SettingsPage() {
   const [tab, setTab] = useState<SettingsTab>('profile');
   const [savedNotice, setSavedNotice] = useState('');
   const [errNotice, setErrNotice] = useState('');
+  const [logoVersion, setLogoVersion] = useState(0);
+  const [reEnrollData, setReEnrollData] = useState<{
+    reEnrollToken: string;
+    secretBase32: string;
+    qrDataUrl: string;
+  } | null>(null);
 
   const [form, setForm] = useState({
     name: '',
@@ -190,6 +196,7 @@ export function SettingsPage() {
     fd.append('logo', file);
     try {
       await api.post('/business/settings/logo', fd);
+      setLogoVersion((v) => v + 1);
       setSavedNotice('Business logo updated!');
       await refetchAuth();
       qc.invalidateQueries({ queryKey: ['business-settings'] });
@@ -208,6 +215,89 @@ export function SettingsPage() {
     onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Invite failed'),
   });
 
+  const staffStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: 'ACTIVE' | 'REVOKED' }) =>
+      api.patch(`/business/staff/${id}`, { status }),
+    onSuccess: () => {
+      setErrNotice('');
+      qc.invalidateQueries({ queryKey: ['staff-list'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Staff update failed'),
+  });
+
+  const mfaSetupMutation = useMutation({
+    mutationFn: () =>
+      api.post<{ secretBase32: string; qrDataUrl: string }>('/auth/mfa/setup', {}),
+    onSuccess: (s) => {
+      setErrNotice('');
+      setMfaSetup(s);
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'MFA setup failed'),
+  });
+
+  const mfaEnableMutation = useMutation({
+    mutationFn: (code: string) => api.post('/auth/mfa/enable', { code }),
+    onSuccess: async () => {
+      setErrNotice('');
+      setMfaSetup(null);
+      setMfaCode('');
+      setSavedNotice('Two-Factor Authentication enabled.');
+      await refetchAuth();
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'MFA verification failed'),
+  });
+
+  const mfaReEnrollStartMutation = useMutation({
+    mutationFn: () =>
+      api.post<{ reEnrollToken: string; secretBase32: string; qrDataUrl: string }>(
+        '/auth/mfa/re-enroll/start',
+        {},
+      ),
+    onSuccess: (res) => {
+      setErrNotice('');
+      setMfaCode('');
+      setReEnrollData(res);
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'MFA rotation start failed'),
+  });
+
+  const mfaReEnrollConfirmMutation = useMutation({
+    mutationFn: (payload: { reEnrollToken: string; code: string }) =>
+      api.post('/auth/mfa/re-enroll/confirm', payload),
+    onSuccess: async () => {
+      setErrNotice('');
+      setReEnrollData(null);
+      setMfaCode('');
+      setSavedNotice('Authenticator MFA rotated successfully.');
+      await refetchAuth();
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'MFA rotation confirmation failed'),
+  });
+
+  const revokeSessionMutation = useMutation({
+    mutationFn: (sessionId: string) => api.delete(`/auth/sessions/${sessionId}`),
+    onSuccess: () => {
+      setErrNotice('');
+      qc.invalidateQueries({ queryKey: ['my-sessions'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Session revocation failed'),
+  });
+
+  const privacyMutation = useMutation({
+    mutationFn: () =>
+      api.post('/business/privacy-requests', {
+        type: privacyType,
+        reason: privacyReason,
+      }),
+    onSuccess: () => {
+      setErrNotice('');
+      setPrivacyReason('');
+      setSavedNotice('Privacy request submitted.');
+      qc.invalidateQueries({ queryKey: ['privacy-requests'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Privacy request failed'),
+  });
+
   if (isLoading) return <LoadingPanel label="Loading business settings..." />;
 
   const tabs: Array<[SettingsTab, string]> = [
@@ -220,9 +310,9 @@ export function SettingsPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">Business Settings</h1>
+        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">Business Settings</h1>
         <p className="mt-0.5 text-sm text-slate-500">
           Configure company identity, GST numbering, templates, team access, and account security
         </p>
@@ -270,7 +360,7 @@ export function SettingsPage() {
                 <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
                   {settingsRes?.business.settings.logoPath ? (
                     <img
-                      src={`/api/v1/business/settings/logo?t=${Date.now()}`}
+                      src={`/api/v1/business/settings/logo?v=${logoVersion}`}
                       alt="Logo"
                       className="h-full w-full object-contain"
                     />
@@ -281,15 +371,17 @@ export function SettingsPage() {
                 <div>
                   <div className="text-xs font-bold text-[#0D1A33]">Company Logo</div>
                   <p className="text-[11px] text-slate-500">PNG or JPEG up to 2 MB (shown on PDFs)</p>
-                  <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0D1A33] px-3 py-1.5 text-xs font-semibold text-white">
-                    <Upload className="h-3.5 w-3.5 text-[#FF6A2B]" /> Upload Logo
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="hidden"
-                      onChange={handleLogoUpload}
-                    />
-                  </label>
+                  {isOwner && (
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0D1A33] px-3 py-1.5 text-xs font-semibold text-white">
+                      <Upload className="h-3.5 w-3.5 text-[#FF6A2B]" /> Upload Logo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={handleLogoUpload}
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
 
@@ -725,13 +817,14 @@ export function SettingsPage() {
                       {m.role.code !== 'OWNER' && (
                         <button
                           type="button"
-                          onClick={async () => {
-                            await api.patch(`/business/staff/${m.id}`, {
+                          disabled={staffStatusMutation.isPending}
+                          onClick={() =>
+                            staffStatusMutation.mutate({
+                              id: m.id,
                               status: m.status === 'ACTIVE' ? 'REVOKED' : 'ACTIVE',
-                            });
-                            qc.invalidateQueries({ queryKey: ['staff-list'] });
-                          }}
-                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                            })
+                          }
+                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                         >
                           {m.status === 'ACTIVE' ? 'Revoke Access' : 'Restore Access'}
                         </button>
@@ -755,9 +848,52 @@ export function SettingsPage() {
             </h3>
             {auth?.publicConfig?.enableMfa ? (
               auth?.user?.mfaEnabled ? (
-                <p className="mt-2 text-xs font-semibold text-emerald-700">
-                  Two-Factor Authentication (TOTP) is enabled on your account.
-                </p>
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs font-semibold text-emerald-700">
+                    Two-Factor Authentication (TOTP) is enabled on your account.
+                  </p>
+                  {!reEnrollData ? (
+                    <button
+                      type="button"
+                      disabled={mfaReEnrollStartMutation.isPending}
+                      onClick={() => mfaReEnrollStartMutation.mutate()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0D1A33] hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <KeyRound className="h-3.5 w-3.5 text-[#FF6A2B]" />
+                      {mfaReEnrollStartMutation.isPending ? 'Starting...' : 'Rotate Authenticator MFA'}
+                    </button>
+                  ) : (
+                    <div className="space-y-3 rounded-xl bg-slate-50 p-3">
+                      <p className="text-xs text-slate-600">
+                        Scan the new QR code and enter the 6-digit code to atomically replace your authenticator secret.
+                      </p>
+                      <img src={reEnrollData.qrDataUrl} alt="New MFA QR" className="h-32 w-32 bg-white p-1" />
+                      <code className="block text-xs font-bold">{reEnrollData.secretBase32}</code>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={mfaCode}
+                          onChange={(e) => setMfaCode(e.target.value)}
+                          placeholder="6-digit code"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                        />
+                        <button
+                          type="button"
+                          disabled={mfaReEnrollConfirmMutation.isPending}
+                          onClick={() =>
+                            mfaReEnrollConfirmMutation.mutate({
+                              reEnrollToken: reEnrollData.reEnrollToken,
+                              code: mfaCode,
+                            })
+                          }
+                          className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          {mfaReEnrollConfirmMutation.isPending ? 'Confirming...' : 'Confirm Rotation'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="mt-3 space-y-3">
                   <p className="text-xs text-slate-600">
@@ -766,16 +902,12 @@ export function SettingsPage() {
                   {!mfaSetup ? (
                     <button
                       type="button"
-                      onClick={async () => {
-                        const s = await api.post<{ secretBase32: string; qrDataUrl: string }>(
-                          '/auth/mfa/setup',
-                          {},
-                        );
-                        setMfaSetup(s);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white"
+                      disabled={mfaSetupMutation.isPending}
+                      onClick={() => mfaSetupMutation.mutate()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
                     >
-                      <KeyRound className="h-3.5 w-3.5 text-[#FF6A2B]" /> Setup Authenticator MFA
+                      <KeyRound className="h-3.5 w-3.5 text-[#FF6A2B]" />
+                      {mfaSetupMutation.isPending ? 'Preparing...' : 'Setup Authenticator MFA'}
                     </button>
                   ) : (
                     <div className="space-y-3 rounded-xl bg-slate-50 p-3">
@@ -791,13 +923,11 @@ export function SettingsPage() {
                         />
                         <button
                           type="button"
-                          onClick={async () => {
-                            await api.post('/auth/mfa/enable', { code: mfaCode });
-                            await refetchAuth();
-                          }}
-                          className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white"
+                          disabled={mfaEnableMutation.isPending}
+                          onClick={() => mfaEnableMutation.mutate(mfaCode)}
+                          className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
                         >
-                          Enable MFA
+                          {mfaEnableMutation.isPending ? 'Enabling...' : 'Enable MFA'}
                         </button>
                       </div>
                     </div>
@@ -823,11 +953,10 @@ export function SettingsPage() {
                   {!s.isCurrent && (
                     <button
                       type="button"
-                      onClick={async () => {
-                        await api.delete(`/auth/sessions/${s.id}`);
-                        qc.invalidateQueries({ queryKey: ['my-sessions'] });
-                      }}
-                      className="text-rose-600 hover:underline"
+                      disabled={revokeSessionMutation.isPending}
+                      onClick={() => revokeSessionMutation.mutate(s.id)}
+                      aria-label="Revoke session"
+                      className="text-rose-600 hover:underline disabled:opacity-50"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -843,14 +972,9 @@ export function SettingsPage() {
                 Privacy, Data Export & Closure
               </h3>
               <form
-                onSubmit={async (e) => {
+                onSubmit={(e) => {
                   e.preventDefault();
-                  await api.post('/business/privacy-requests', {
-                    type: privacyType,
-                    reason: privacyReason,
-                  });
-                  setPrivacyReason('');
-                  qc.invalidateQueries({ queryKey: ['privacy-requests'] });
+                  privacyMutation.mutate();
                 }}
                 className="mt-3 space-y-3"
               >
@@ -906,6 +1030,6 @@ export function SettingsPage() {
           )}
         </div>
       )}
-    </div>
+    </PageEnter>
   );
 }

@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import {
   PERMISSIONS,
+  hasPermission,
   ticketCreateSchema,
   ticketMessageSchema,
 } from '@viora/shared';
@@ -12,6 +14,7 @@ import { readPrivateFile, savePrivateFile } from '../../lib/storage.js';
 import {
   authenticateSession,
   requireActiveBusiness,
+  requireMfaVerified,
   requirePermission,
   verifyCsrf,
 } from '../../middleware/auth.js';
@@ -38,7 +41,7 @@ const attachmentUpload = multer({
   },
 });
 
-ticketsRouter.use(authenticateSession);
+ticketsRouter.use(authenticateSession, requireMfaVerified);
 
 ticketsRouter.get(
   '/',
@@ -71,7 +74,7 @@ ticketsRouter.post(
     try {
       const input = ticketCreateSchema.parse(req.body);
       const businessId = req.auth!.activeBusinessId!;
-      const ticketNumber = `TKT-${Date.now().toString().slice(-6)}`;
+      const ticketNumber = `TKT-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
       const ticket = await prisma.$transaction(async (tx) => {
         const created = await tx.supportTicket.create({
@@ -229,8 +232,15 @@ ticketsRouter.get('/attachments/:attachmentId/download', async (req, res, next) 
 
     const isPlatformStaff =
       req.auth!.platformRole === 'ADMIN' || req.auth!.platformRole === 'SUPER_ADMIN';
-    if (!isPlatformStaff && attachment.businessId !== req.auth!.activeBusinessId) {
-      throw new AppError(403, 'FORBIDDEN', 'Unauthorized attachment download');
+    if (!isPlatformStaff) {
+      if (
+        !req.auth!.activeBusinessId ||
+        req.auth!.activeBusinessStatus !== 'ACTIVE' ||
+        attachment.businessId !== req.auth!.activeBusinessId ||
+        !hasPermission(req.auth!.permissions, PERMISSIONS.TICKETS_WRITE)
+      ) {
+        throw new AppError(403, 'FORBIDDEN', 'Unauthorized attachment download');
+      }
     }
 
     const buf = await readPrivateFile(attachment.storageKey);

@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreditCard, Download, RotateCcw, Search } from 'lucide-react';
+import { CreditCard, Download, RotateCcw } from 'lucide-react';
 import { api } from '../../lib/api';
 import {
   EmptyState,
   LoadingPanel,
   Modal,
   Money,
+  PageEnter,
   PaginationBar,
+  SearchInput,
   StatusBadge,
 } from '../../components/ui';
 
@@ -33,7 +35,7 @@ export function PaymentsPage() {
   const [q, setQ] = useState('');
   const [method, setMethod] = useState('');
   const [page, setPage] = useState(1);
-  const [reverseTarget, setReverseTarget] = useState<{ id: string; max: number } | null>(null);
+  const [reverseTarget, setReverseTarget] = useState<{ id: string; max: number; idempotencyKey: string } | null>(null);
   const [revAmount, setRevAmount] = useState('');
   const [revReason, setRevReason] = useState('');
   const [error, setError] = useState('');
@@ -52,7 +54,7 @@ export function PaymentsPage() {
       api.post(`/payments/${reverseTarget!.id}/reverse`, {
         amount: Number(revAmount),
         reason: revReason,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: reverseTarget!.idempotencyKey,
       }),
     onSuccess: () => {
       setReverseTarget(null);
@@ -63,37 +65,32 @@ export function PaymentsPage() {
   });
 
   return (
-    <div className="space-y-5">
+    <PageEnter className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
           Payments & Receipts
         </h1>
-        <p className="mt-0.5 text-sm text-slate-500">
+        <p className="mt-0.5 text-xs text-slate-500">
           Track recorded collections, download payment receipts, and reverse erroneous entries safely
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-        <div className="relative min-w-60 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search by invoice #, customer, or UTR reference..."
-            className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm"
-          />
-        </div>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+        <SearchInput
+          value={q}
+          onChange={(v) => {
+            setQ(v);
+            setPage(1);
+          }}
+          placeholder="Search by invoice #, customer, or UTR reference..."
+        />
         <select
           value={method}
           onChange={(e) => {
             setMethod(e.target.value);
             setPage(1);
           }}
-          className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
         >
           <option value="">All Methods</option>
           <option value="UPI">UPI</option>
@@ -193,7 +190,11 @@ export function PaymentsPage() {
                                 setError('');
                                 setRevAmount(reversible.toFixed(2));
                                 setRevReason('');
-                                setReverseTarget({ id: p.id, max: reversible });
+                                setReverseTarget({
+                                  id: p.id,
+                                  max: reversible,
+                                  idempotencyKey: crypto.randomUUID(),
+                                });
                               }}
                               className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600"
                               title="Reverse Payment"
@@ -278,13 +279,14 @@ export function PaymentsPage() {
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white"
+              disabled={reverseMutation.isPending}
+              className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
             >
-              Confirm Reversal
+              {reverseMutation.isPending ? 'Reversing...' : 'Confirm Reversal'}
             </button>
           </div>
         </form>
       </Modal>
-    </div>
+    </PageEnter>
   );
 }

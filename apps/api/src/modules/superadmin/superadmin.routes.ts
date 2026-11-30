@@ -5,7 +5,7 @@ import {
   PERMISSIONS,
   accessDecisionSchema,
 } from '@viora/shared';
-import { env } from '../../config/env.js';
+import { env, shouldExposeOutboxPreviewToken } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { recordAuditEvent } from '../../lib/audit.js';
 import { randomToken, sha256 } from '../../lib/crypto.js';
@@ -19,6 +19,7 @@ import {
   verifyCsrf,
 } from '../../middleware/auth.js';
 import { AppError } from '../../middleware/errorHandler.js';
+import { invalidateFeatureFlagsCache } from '../auth/auth.routes.js';
 
 export const superadminRouter = Router();
 
@@ -165,7 +166,7 @@ superadminRouter.post(
       await processPendingOutboxJobs(5);
       res.status(201).json({
         invitation,
-        ...(env.NODE_ENV !== 'production' ? { devInviteToken: rawToken } : {}),
+        ...(shouldExposeOutboxPreviewToken() ? { devInviteToken: rawToken } : {}),
       });
     } catch (err) {
       next(err);
@@ -361,8 +362,15 @@ superadminRouter.post(
   requirePermission(PERMISSIONS.SUPERADMIN_ACCESS_DECIDE),
   async (req, res, next) => {
     try {
-      const updated = await prisma.accessRequest.update({
+      const existing = await prisma.accessRequest.findUnique({
         where: { id: String(req.params.id) },
+      });
+      if (!existing) throw new AppError(404, 'REQUEST_NOT_FOUND', 'Access request not found');
+      if (existing.status !== 'APPROVED') {
+        throw new AppError(409, 'INVALID_STATUS', 'Only approved access grants can be revoked');
+      }
+      const updated = await prisma.accessRequest.update({
+        where: { id: existing.id },
         data: { status: 'REVOKED', expiresAt: new Date() },
       });
       await recordAuditEvent(prisma, {
@@ -417,6 +425,9 @@ superadminRouter.post(
         where: { id: String(req.params.id) },
       });
       if (!pr) throw new AppError(404, 'REQUEST_NOT_FOUND', 'Privacy request not found');
+      if (pr.status !== 'PENDING' && pr.status !== 'IN_REVIEW') {
+        throw new AppError(409, 'ALREADY_PROCESSED', 'This privacy request has already been processed');
+      }
 
       let exportKey: string | null = pr.exportStorageKey;
       if (status === 'COMPLETED' && pr.type === 'DATA_EXPORT') {
@@ -563,6 +574,9 @@ superadminRouter.put(
         return s;
       });
 
+      if (key === 'feature_flags') {
+        invalidateFeatureFlagsCache();
+      }
       res.json({ setting: saved });
     } catch (err) {
       next(err);

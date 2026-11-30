@@ -12,6 +12,12 @@
       "excludeFiles": "{apps/web/**,node_modules/.prisma/client/*windows*,node_modules/@prisma/engines/**}"
     }
   },
+  "crons": [
+    {
+      "path": "/api/v1/internal/outbox/process",
+      "schedule": "*/5 * * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

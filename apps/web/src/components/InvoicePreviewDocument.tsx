@@ -100,13 +100,13 @@ export function InvoicePreviewDocument({
   const isCompact = template === 'COMPACT';
 
   return (
-    <div className="print-only-container overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="print-only-container overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
       {/* Header */}
       <div
         className={`px-8 py-6 ${
           isModern
-            ? 'border-b-4 border-[#FF6A2B] bg-[#0D1A33] text-white'
-            : 'border-b border-slate-200 border-t-4 border-t-[#FF6A2B] bg-white text-[#0D1A33]'
+            ? 'border-b-2 border-[#FF6A2B] bg-[#0D1A33] text-white'
+            : 'border-b border-slate-200 border-t-2 border-t-[#FF6A2B] bg-white text-[#0D1A33]'
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -115,12 +115,12 @@ export function InvoicePreviewDocument({
               <img
                 src="/api/v1/business/settings/logo"
                 alt={biz.name}
-                className="h-14 w-14 rounded-xl bg-white object-contain p-1 ring-1 ring-slate-200"
+                className="h-12 w-12 rounded-lg bg-white object-contain p-1 border border-slate-200"
               />
             )}
             <div>
-              <h2 className="font-display text-xl font-extrabold">{biz.name}</h2>
-              <p className={`mt-1 text-xs ${isModern ? 'text-[#8FB4E3]' : 'text-slate-500'}`}>
+              <h2 className="font-display text-lg font-semibold">{biz.name}</h2>
+              <p className={`mt-0.5 text-xs ${isModern ? 'text-[#8FB4E3]' : 'text-slate-500'}`}>
                 {[biz.addressLine1, biz.city, biz.state, biz.pincode].filter(Boolean).join(', ')}
               </p>
               <p className={`mt-0.5 text-xs ${isModern ? 'text-slate-300' : 'text-slate-500'}`}>
@@ -132,13 +132,13 @@ export function InvoicePreviewDocument({
 
           <div className="text-right">
             <div
-              className={`font-display text-lg font-extrabold tracking-wide ${
+              className={`font-display text-base font-semibold tracking-wide ${
                 isModern ? 'text-[#FF6A2B]' : 'text-[#0D1A33]'
               }`}
             >
               {invoice.isGstInvoice ? 'TAX INVOICE' : 'BILL OF SUPPLY'}
             </div>
-            <div className="mt-1 text-sm font-bold">
+            <div className="mt-0.5 text-xs font-semibold tabular-nums">
               {invoice.invoiceNumber || 'DRAFT PREVIEW'}
             </div>
             <div className={`mt-0.5 text-xs ${isModern ? 'text-[#8FB4E3]' : 'text-slate-500'}`}>
@@ -149,12 +149,12 @@ export function InvoicePreviewDocument({
       </div>
 
       {/* Bill To & Dates */}
-      <div className="grid grid-cols-1 gap-4 border-b border-slate-100 bg-slate-50/70 px-8 py-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 border-b border-slate-100 bg-slate-50/60 px-8 py-5 sm:grid-cols-2">
         <div>
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#FF6A2B]">
-            Bill To
+          <div className="text-xs font-semibold text-[#FF6A2B]">
+            Bill to
           </div>
-          <div className="mt-1 text-sm font-bold text-[#0D1A33]">
+          <div className="mt-1 text-sm font-semibold text-[#0D1A33]">
             {cust.companyName || cust.name}
           </div>
           {cust.companyName && cust.name && (
@@ -252,8 +252,8 @@ export function InvoicePreviewDocument({
       <div className="grid grid-cols-1 gap-6 border-t border-slate-100 px-8 py-6 md:grid-cols-12">
         <div className="space-y-4 md:col-span-7">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Amount in Words
+            <div className="text-xs font-medium text-slate-500">
+              Amount in words
             </div>
             <div className="mt-1 text-xs font-semibold text-[#0D1A33]">
               {amountInWordsINR(invoice.grandTotal)}
@@ -261,9 +261,9 @@ export function InvoicePreviewDocument({
           </div>
 
           {(biz.bankName || biz.upiId) && (
-            <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Bank & UPI Payment Details
+            <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              <div className="text-xs font-medium text-slate-500">
+                Bank and UPI payment details
               </div>
               {biz.bankName && (
                 <div className="mt-1">
@@ -281,7 +281,7 @@ export function InvoicePreviewDocument({
 
           {invoice.notes && (
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="text-xs font-medium text-slate-500">
                 Notes
               </div>
               <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{invoice.notes}</p>
@@ -290,10 +290,10 @@ export function InvoicePreviewDocument({
 
           {invoice.terms && (
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Terms & Conditions
+              <div className="text-xs font-medium text-slate-500">
+                Terms & conditions
               </div>
-              <p className="mt-1 whitespace-pre-line text-[11px] text-slate-500">
+              <p className="mt-1 whitespace-pre-line text-xs text-slate-500">
                 {invoice.terms}
               </p>
             </div>

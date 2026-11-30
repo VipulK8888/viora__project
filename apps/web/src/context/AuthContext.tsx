@@ -87,9 +87,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [reauthOpen, setReauthOpen] = useState(false);
   const [reauthPassword, setReauthPassword] = useState('');
+  const [reauthMfaCode, setReauthMfaCode] = useState('');
   const [reauthError, setReauthError] = useState('');
   const [reauthSubmitting, setReauthSubmitting] = useState(false);
   const reauthResolver = useRef<((ok: boolean) => void) | null>(null);
+  const inFlightReauth = useRef<Promise<boolean> | null>(null);
 
   const { data, isLoading, refetch } = useQuery<AuthMeResponse>({
     queryKey: ['auth', 'me'],
@@ -108,12 +110,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     registerReauthHandler(() => {
-      return new Promise<boolean>((resolve) => {
+      if (inFlightReauth.current) {
+        return inFlightReauth.current;
+      }
+      const p = new Promise<boolean>((resolve) => {
         reauthResolver.current = resolve;
         setReauthPassword('');
+        setReauthMfaCode('');
         setReauthError('');
         setReauthOpen(true);
+      }).finally(() => {
+        inFlightReauth.current = null;
       });
+      inFlightReauth.current = p;
+      return p;
     });
     return () => registerReauthHandler(null);
   }, []);
@@ -123,7 +133,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setReauthSubmitting(true);
     setReauthError('');
     try {
-      await api.post('/auth/reauth', { password: reauthPassword }, undefined);
+      await api.post(
+        '/auth/reauth',
+        {
+          ...(reauthPassword ? { password: reauthPassword } : {}),
+          ...(reauthMfaCode ? { mfaCode: reauthMfaCode } : {}),
+        },
+        undefined,
+      );
       setReauthOpen(false);
       reauthResolver.current?.(true);
       reauthResolver.current = null;
@@ -145,10 +162,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    await api.post('/auth/logout', {});
-    setCsrfToken('');
-    queryClient.clear();
-    await refetch();
+    try {
+      await api.post('/auth/logout', {});
+    } finally {
+      setCsrfToken('');
+      queryClient.clear();
+      await refetch();
+    }
   };
 
   const switchBusiness = async (businessId: string) => {
@@ -161,15 +181,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={{ auth: data, isLoading, refetchAuth, logout, switchBusiness }}>
       {children}
       {reauthOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-[#0D1A33]">Confirm Privileged Identity</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              This Super Admin governance action requires recent re-authentication. Enter your password or 6-digit authenticator code.
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reauth-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h3 id="reauth-modal-title" className="font-display text-lg font-semibold text-[#0D1A33]">
+              Confirm Privileged Identity
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              This governance action requires recent re-authentication. Enter your password or 6-digit authenticator code.
             </p>
             <form onSubmit={handleReauthSubmit} className="mt-4 space-y-3">
               <div>
-                <label htmlFor="reauth-password" className="block text-xs font-semibold text-slate-700">
+                <label htmlFor="reauth-password" className="block text-xs font-medium text-slate-700">
                   Password
                 </label>
                 <input
@@ -177,24 +204,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   type="password"
                   value={reauthPassword}
                   onChange={(e) => setReauthPassword(e.target.value)}
-                  placeholder="Enter Super Admin password"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
-                  required
+                  placeholder="Enter password"
+                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
                 />
               </div>
-              {reauthError && <p className="text-xs font-medium text-red-600">{reauthError}</p>}
+              {data?.user?.mfaEnabled && (
+                <div>
+                  <label htmlFor="reauth-mfa" className="block text-xs font-medium text-slate-700">
+                    Or 6-digit Authenticator Code
+                  </label>
+                  <input
+                    id="reauth-mfa"
+                    type="text"
+                    maxLength={6}
+                    value={reauthMfaCode}
+                    onChange={(e) => setReauthMfaCode(e.target.value)}
+                    placeholder="000000"
+                    className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm tabular-nums tracking-widest focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
+                  />
+                </div>
+              )}
+              {reauthError && <p className="text-xs font-medium text-rose-600">{reauthError}</p>}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={handleReauthCancel}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={reauthSubmitting}
-                  className="rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#e5581c] disabled:opacity-60"
+                  disabled={reauthSubmitting || (!reauthPassword && !reauthMfaCode)}
+                  className="rounded-lg bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#e5581c] disabled:opacity-60"
                 >
                   {reauthSubmitting ? 'Verifying...' : 'Confirm & Continue'}
                 </button>

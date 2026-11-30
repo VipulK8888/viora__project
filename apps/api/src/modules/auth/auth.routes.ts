@@ -3,9 +3,10 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
   loginSchema,
+  passwordSchema,
   registerSchema,
 } from '@viora/shared';
-import { env } from '../../config/env.js';
+import { env, shouldExposeOutboxPreviewToken } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { ensureBaseRolesAndSettings } from '../../lib/bootstrap.js';
 import {
@@ -23,6 +24,8 @@ import { enqueueOutboxJob, processPendingOutboxJobs } from '../../lib/outbox.js'
 import {
   SESSION_COOKIE_NAME,
   authenticateSession,
+  requireMfaVerified,
+  requireRecentReauth,
   verifyCsrf,
 } from '../../middleware/auth.js';
 import { AppError } from '../../middleware/errorHandler.js';
@@ -83,6 +86,10 @@ async function createUserSession(params: {
 
 // Public config for UI (no secrets)
 let cachedFlags: { value: Record<string, unknown>; expiresAt: number } | null = null;
+
+export function invalidateFeatureFlagsCache() {
+  cachedFlags = null;
+}
 
 async function getCachedFeatureFlags(): Promise<Record<string, unknown>> {
   const now = Date.now();
@@ -172,20 +179,17 @@ authRouter.post('/register', authLimiter, async (req, res, next) => {
 
     await processPendingOutboxJobs(5);
 
-    const exposeOutboxPreviewToken =
-      env.MAIL_DRIVER === 'outbox' && (env.NODE_ENV !== 'production' || env.ENABLE_DEMO_QUICKFILL);
-
     res.status(201).json({
       message: 'Account created. Please verify your email address to continue.',
       email: user.email,
-      ...(exposeOutboxPreviewToken ? { devVerifyToken: verifyToken } : {}),
+      ...(shouldExposeOutboxPreviewToken() ? { devVerifyToken: verifyToken } : {}),
     });
   } catch (err) {
     next(err);
   }
 });
 
-authRouter.post('/verify-email', async (req, res, next) => {
+authRouter.post('/verify-email', authLimiter, async (req, res, next) => {
   try {
     const { token } = z.object({ token: z.string().min(10) }).parse(req.body);
     const tokenHash = sha256(token);
@@ -253,7 +257,7 @@ authRouter.post('/resend-verification', authLimiter, async (req, res, next) => {
 
     res.json({
       message: 'If the account requires verification, a new link has been queued.',
-      ...(env.NODE_ENV !== 'production' && devToken ? { devVerifyToken: devToken } : {}),
+      ...(shouldExposeOutboxPreviewToken() && devToken ? { devVerifyToken: devToken } : {}),
     });
   } catch (err) {
     next(err);
@@ -307,6 +311,16 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
         if (input.mfaCode) {
           const secret = decryptSecret(user.mfaSecretEncrypted);
           if (!verifyTotpCode(secret, input.mfaCode)) {
+            await recordAuditEvent(prisma, {
+              actorUserId: user.id,
+              actorEmail: user.email,
+              actorRole: user.platformRole,
+              action: 'LOGIN_MFA_FAILED',
+              resourceType: 'User',
+              resourceId: user.id,
+              ipAddress: req.clientIp,
+              requestId: req.requestId,
+            });
             throw new AppError(401, 'INVALID_MFA_CODE', 'Invalid 6-digit authenticator code');
           }
           mfaVerifiedAt = new Date();
@@ -363,7 +377,7 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
   }
 });
 
-// Auth-protected MFA endpoints (using raw session check so MFA-pending users can complete MFA)
+// Auth-protected MFA endpoints (using raw session check so MFA-pending users can complete initial enrollment/verification)
 async function getSessionFromCookie(req: import('express').Request) {
   const rawCookie = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
   if (!rawCookie) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
@@ -374,28 +388,36 @@ async function getSessionFromCookie(req: import('express').Request) {
   if (!session || session.revokedAt || session.expiresAt < new Date()) {
     throw new AppError(401, 'SESSION_EXPIRED', 'Session expired');
   }
+  if (session.user.status === 'DISABLED') {
+    throw new AppError(403, 'ACCOUNT_DISABLED', 'Your account has been disabled');
+  }
+  if (session.user.status === 'PENDING_VERIFICATION') {
+    throw new AppError(403, 'EMAIL_NOT_VERIFIED', 'Please verify your email address first');
+  }
   return session;
 }
 
-authRouter.post('/mfa/setup', async (req, res, next) => {
+// Initial MFA enrollment only — NEVER returns an already-enrolled secret
+authRouter.post('/mfa/setup', authLimiter, async (req, res, next) => {
   try {
     const session = await getSessionFromCookie(req);
     const csrfHeader = req.header('x-csrf-token');
     if (!csrfHeader || csrfHeader !== session.csrfToken) {
       throw new AppError(403, 'CSRF_INVALID', 'Invalid CSRF token');
     }
-
-    const existingSecret = session.user.mfaSecretEncrypted
-      ? decryptSecret(session.user.mfaSecretEncrypted)
-      : undefined;
-    const setup = await generateTotpSetup(session.user.email, existingSecret);
-
-    if (!existingSecret) {
-      await prisma.user.update({
-        where: { id: session.userId },
-        data: { mfaSecretEncrypted: encryptSecret(setup.secretBase32) },
-      });
+    if (session.user.mfaEnabled) {
+      throw new AppError(
+        403,
+        'MFA_ALREADY_ENABLED',
+        'MFA is already enabled on this account. Use authenticated re-enrollment to rotate your authenticator.',
+      );
     }
+
+    const setup = await generateTotpSetup(session.user.email);
+    await prisma.user.update({
+      where: { id: session.userId },
+      data: { mfaSecretEncrypted: encryptSecret(setup.secretBase32) },
+    });
 
     res.json({
       secretBase32: setup.secretBase32,
@@ -407,12 +429,15 @@ authRouter.post('/mfa/setup', async (req, res, next) => {
   }
 });
 
-authRouter.post('/mfa/enable', async (req, res, next) => {
+authRouter.post('/mfa/enable', authLimiter, async (req, res, next) => {
   try {
     const session = await getSessionFromCookie(req);
     const csrfHeader = req.header('x-csrf-token');
     if (!csrfHeader || csrfHeader !== session.csrfToken) {
       throw new AppError(403, 'CSRF_INVALID', 'Invalid CSRF token');
+    }
+    if (session.user.mfaEnabled) {
+      throw new AppError(403, 'MFA_ALREADY_ENABLED', 'MFA is already enabled on this account');
     }
 
     const { code } = z.object({ code: z.string().trim().min(6).max(8) }).parse(req.body);
@@ -452,7 +477,7 @@ authRouter.post('/mfa/enable', async (req, res, next) => {
   }
 });
 
-authRouter.post('/mfa/verify', async (req, res, next) => {
+authRouter.post('/mfa/verify', authLimiter, async (req, res, next) => {
   try {
     const session = await getSessionFromCookie(req);
     const csrfHeader = req.header('x-csrf-token');
@@ -466,6 +491,16 @@ authRouter.post('/mfa/verify', async (req, res, next) => {
     }
     const secret = decryptSecret(session.user.mfaSecretEncrypted);
     if (!verifyTotpCode(secret, code)) {
+      await recordAuditEvent(prisma, {
+        actorUserId: session.userId,
+        actorEmail: session.user.email,
+        actorRole: session.user.platformRole,
+        action: 'LOGIN_MFA_FAILED',
+        resourceType: 'Session',
+        resourceId: session.id,
+        ipAddress: req.clientIp,
+        requestId: req.requestId,
+      });
       throw new AppError(401, 'INVALID_MFA_CODE', 'Invalid authenticator code');
     }
 
@@ -492,7 +527,97 @@ authRouter.post('/mfa/verify', async (req, res, next) => {
   }
 });
 
-authRouter.post('/reauth', authenticateSession, verifyCsrf, async (req, res, next) => {
+// Authenticated MFA Re-enrollment (never disables MFA during rotation)
+authRouter.post(
+  '/mfa/re-enroll/start',
+  authenticateSession,
+  verifyCsrf,
+  requireMfaVerified,
+  requireRecentReauth,
+  async (req, res, next) => {
+    try {
+      const setup = await generateTotpSetup(req.auth!.email);
+      const reEnrollToken = encryptSecret(
+        JSON.stringify({
+          userId: req.auth!.userId,
+          secretBase32: setup.secretBase32,
+          exp: Date.now() + 10 * 60 * 1000,
+        }),
+      );
+      res.json({
+        secretBase32: setup.secretBase32,
+        qrDataUrl: setup.qrDataUrl,
+        otpauthUri: setup.uri,
+        reEnrollToken,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+authRouter.post(
+  '/mfa/re-enroll/confirm',
+  authenticateSession,
+  verifyCsrf,
+  requireMfaVerified,
+  requireRecentReauth,
+  async (req, res, next) => {
+    try {
+      const { reEnrollToken, code } = z
+        .object({
+          reEnrollToken: z.string().min(10),
+          code: z.string().trim().min(6).max(8),
+        })
+        .parse(req.body);
+
+      let parsed: { userId: string; secretBase32: string; exp: number };
+      try {
+        parsed = JSON.parse(decryptSecret(reEnrollToken));
+      } catch {
+        throw new AppError(400, 'INVALID_REENROLL_TOKEN', 'Invalid or expired re-enrollment token');
+      }
+
+      if (parsed.userId !== req.auth!.userId || parsed.exp < Date.now()) {
+        throw new AppError(400, 'INVALID_REENROLL_TOKEN', 'Re-enrollment token expired');
+      }
+      if (!verifyTotpCode(parsed.secretBase32, code)) {
+        throw new AppError(400, 'INVALID_MFA_CODE', 'Invalid authenticator code');
+      }
+
+      const now = new Date();
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: req.auth!.userId },
+          data: {
+            mfaEnabled: true,
+            mfaSecretEncrypted: encryptSecret(parsed.secretBase32),
+          },
+        });
+        await tx.session.update({
+          where: { id: req.auth!.sessionId },
+          data: { mfaVerifiedAt: now, lastReauthAt: now },
+        });
+        await recordAuditEvent(tx, {
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorRole: req.auth!.platformRole,
+          action: 'MFA_REENROLLED',
+          resourceType: 'User',
+          resourceId: req.auth!.userId,
+          ipAddress: req.clientIp,
+          requestId: req.requestId,
+        });
+      });
+
+      res.json({ message: 'Authenticator re-enrolled successfully', mfaVerified: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+authRouter.post('/reauth', authenticateSession, verifyCsrf, requireMfaVerified, async (req, res, next) => {
   try {
     const { password, mfaCode } = z
       .object({
@@ -552,7 +677,7 @@ authRouter.post('/forgot-password', authLimiter, async (req, res, next) => {
 
     res.json({
       message: 'If an active account matches that email, a password reset link has been sent.',
-      ...(env.NODE_ENV !== 'production' && devResetToken ? { devResetToken } : {}),
+      ...(shouldExposeOutboxPreviewToken() && devResetToken ? { devResetToken } : {}),
     });
   } catch (err) {
     next(err);
@@ -564,7 +689,7 @@ authRouter.post('/reset-password', authLimiter, async (req, res, next) => {
     const { token, password } = z
       .object({
         token: z.string().min(10),
-        password: z.string().min(8).max(128),
+        password: passwordSchema,
       })
       .parse(req.body);
 
@@ -642,13 +767,13 @@ authRouter.get('/invite-info', async (req, res, next) => {
   }
 });
 
-authRouter.post('/accept-invite', async (req, res, next) => {
+authRouter.post('/accept-invite', authLimiter, async (req, res, next) => {
   try {
     const input = z
       .object({
         token: z.string().min(10),
         name: z.string().trim().min(2).max(120).optional(),
-        password: z.string().min(8).max(128).optional(),
+        password: passwordSchema.optional(),
       })
       .parse(req.body);
 
@@ -679,11 +804,28 @@ authRouter.post('/accept-invite', async (req, res, next) => {
             emailVerifiedAt: new Date(),
           },
         });
-      } else if (invite.targetType === 'PLATFORM_ADMIN' && invite.platformRole === 'ADMIN') {
-        await tx.user.update({
-          where: { id: user.id },
-          data: { platformRole: 'ADMIN', status: 'ACTIVE' },
-        });
+      } else {
+        if (user.status === 'DISABLED') {
+          throw new AppError(403, 'ACCOUNT_DISABLED', 'Your user account has been disabled');
+        }
+        const updateData: {
+          platformRole?: 'ADMIN' | 'SUPER_ADMIN';
+          status?: 'ACTIVE';
+          emailVerifiedAt?: Date;
+        } = {};
+        if (invite.targetType === 'PLATFORM_ADMIN' && invite.platformRole) {
+          updateData.platformRole = invite.platformRole as 'ADMIN' | 'SUPER_ADMIN';
+        }
+        if (user.status === 'PENDING_VERIFICATION') {
+          updateData.status = 'ACTIVE';
+          updateData.emailVerifiedAt = user.emailVerifiedAt ?? new Date();
+        }
+        if (Object.keys(updateData).length > 0) {
+          user = await tx.user.update({
+            where: { id: user.id },
+            data: updateData,
+          });
+        }
       }
 
       if (invite.targetType === 'BUSINESS_STAFF' && invite.businessId && invite.roleId) {
@@ -759,7 +901,12 @@ authRouter.get('/me', async (req, res, next) => {
       },
     });
 
-    if (!session || session.revokedAt || session.expiresAt < new Date()) {
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt < new Date() ||
+      session.user.status !== 'ACTIVE'
+    ) {
       const flags = await getCachedFeatureFlags();
       res.json({
         authenticated: false,
@@ -843,7 +990,7 @@ authRouter.get('/me', async (req, res, next) => {
   }
 });
 
-authRouter.post('/switch-business', authenticateSession, verifyCsrf, async (req, res, next) => {
+authRouter.post('/switch-business', authenticateSession, verifyCsrf, requireMfaVerified, async (req, res, next) => {
   try {
     const { businessId } = z.object({ businessId: z.string().uuid() }).parse(req.body);
     const membership = req.auth!.businesses.find((b) => b.businessId === businessId);
@@ -862,7 +1009,7 @@ authRouter.post('/switch-business', authenticateSession, verifyCsrf, async (req,
   }
 });
 
-authRouter.get('/sessions', authenticateSession, async (req, res, next) => {
+authRouter.get('/sessions', authenticateSession, requireMfaVerified, async (req, res, next) => {
   try {
     const sessions = await prisma.session.findMany({
       where: { userId: req.auth!.userId, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -887,7 +1034,7 @@ authRouter.get('/sessions', authenticateSession, async (req, res, next) => {
   }
 });
 
-authRouter.delete('/sessions/:id', authenticateSession, verifyCsrf, async (req, res, next) => {
+authRouter.delete('/sessions/:id', authenticateSession, verifyCsrf, requireMfaVerified, async (req, res, next) => {
   try {
     const sessionId = String(req.params.id);
     const target = await prisma.session.findFirst({

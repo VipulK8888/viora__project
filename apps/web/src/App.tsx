@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoadingPanel } from './components/ui';
 import { PortalLayout } from './components/PortalLayout';
@@ -107,6 +108,43 @@ const queryClient = new QueryClient({
   },
 });
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Unexpected rendering error' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#F4F7FB] p-6">
+          <div className="max-w-md rounded-xl border border-rose-200 bg-white p-8 text-center shadow-sm">
+            <h2 className="font-display text-lg font-semibold text-[#0D1A33]">
+              Something went wrong
+            </h2>
+            <p className="mt-2 text-xs text-slate-600">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-5 rounded-lg bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16274a]"
+            >
+              Reload Application
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function SmartHomeRedirect() {
   const { auth, isLoading } = useAuth();
   if (isLoading) return <LoadingPanel label="Restoring Viora Bills session..." />;
@@ -119,19 +157,49 @@ function SmartHomeRedirect() {
 }
 
 function ProtectedUserPortal({ children }: { children: React.ReactNode }) {
-  const { auth, isLoading } = useAuth();
+  const { auth, isLoading, logout, switchBusiness } = useAuth();
   if (isLoading) return <LoadingPanel label="Loading workspace..." />;
   if (!auth?.authenticated) return <Navigate to="/login" replace />;
   if (auth.mfaRequired) return <Navigate to="/mfa" replace />;
   if (!auth.activeBusiness) return <Navigate to="/onboarding" replace />;
-  if (auth.activeBusiness.status === 'SUSPENDED') {
+  if (auth.activeBusiness.status === 'SUSPENDED' || auth.activeBusiness.status === 'CLOSED') {
+    const isClosed = auth.activeBusiness.status === 'CLOSED';
+    const otherActive = auth.businesses?.filter((b) => b.status === 'ACTIVE') ?? [];
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F7FB] p-6">
-        <div className="max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
-          <h2 className="font-display text-xl font-bold text-rose-700">Workspace Suspended</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            This business workspace is currently suspended. Please contact Viora Tech Support for reactivation review.
+        <div className="w-full max-w-md rounded-xl border border-rose-200 bg-white p-8 text-center shadow-sm">
+          <h2 className="font-display text-xl font-semibold text-rose-700">
+            {isClosed ? 'Workspace Closed' : 'Workspace Suspended'}
+          </h2>
+          <p className="mt-2 text-xs leading-relaxed text-slate-600">
+            {isClosed
+              ? 'This business workspace has been permanently closed. Contact Viora Support for historical export assistance.'
+              : 'This business workspace is currently suspended. Please contact Viora Tech Support for reactivation review.'}
           </p>
+          {otherActive.length > 0 && (
+            <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-left">
+              <div className="text-xs font-medium text-slate-500">Switch to an active workspace:</div>
+              {otherActive.map((b) => (
+                <button
+                  key={b.businessId}
+                  type="button"
+                  onClick={() => void switchBusiness(b.businessId)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-[#0D1A33] hover:bg-slate-100"
+                >
+                  {b.businessName}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="mt-5 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="rounded-lg bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16274a]"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -177,10 +245,12 @@ function ProtectedSuperAdminPortal({ children }: { children: React.ReactNode }) 
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <Suspense fallback={<LoadingPanel label="Loading Viora Bills..." />}>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <MotionConfig reducedMotion="user">
+            <BrowserRouter>
+              <Suspense fallback={<LoadingPanel label="Loading Viora Bills..." />}>
             <Routes>
               <Route path="/" element={<SmartHomeRedirect />} />
               <Route path="/login" element={<LoginPage />} />
@@ -362,7 +432,9 @@ export function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
+        </MotionConfig>
       </AuthProvider>
     </QueryClientProvider>
+    </AppErrorBoundary>
   );
 }

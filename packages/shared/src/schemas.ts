@@ -14,17 +14,19 @@ export const optionalGstinSchema = z
   .optional()
   .nullable();
 
+export const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128)
+  .regex(/[A-Z]/, 'Password must include an uppercase letter')
+  .regex(/[a-z]/, 'Password must include a lowercase letter')
+  .regex(/[0-9]/, 'Password must include a number');
+
 export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
   email: z.string().trim().toLowerCase().email('Enter a valid email address'),
   phone: z.string().trim().max(20).optional(),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .max(128)
-    .regex(/[A-Z]/, 'Password must include an uppercase letter')
-    .regex(/[a-z]/, 'Password must include a lowercase letter')
-    .regex(/[0-9]/, 'Password must include a number'),
+  password: passwordSchema,
 });
 
 export const loginSchema = z.object({
@@ -101,11 +103,11 @@ export const invoiceLineItemSchema = z.object({
   sku: z.string().trim().max(60).optional().nullable(),
   hsnSac: z.string().trim().max(20).optional().nullable(),
   unit: z.string().trim().min(1).max(30).default('Nos'),
-  quantity: z.coerce.number().positive('Quantity must be > 0').max(9999999),
-  unitPrice: z.coerce.number().min(0, 'Unit price cannot be negative').max(999999999),
+  quantity: z.coerce.number().finite().positive('Quantity must be > 0').max(9999999),
+  unitPrice: z.coerce.number().finite().min(0, 'Unit price cannot be negative').max(999999999),
   discountType: z.enum(['NONE', 'PERCENT', 'FLAT']).default('NONE'),
-  discountValue: z.coerce.number().min(0).default(0),
-  taxRate: z.coerce.number().min(0).max(100).default(0),
+  discountValue: z.coerce.number().finite().min(0).max(999999999).default(0),
+  taxRate: z.coerce.number().finite().min(0).max(100).default(0),
 });
 
 export const invoiceUpsertSchema = z.object({
@@ -124,7 +126,7 @@ export const invoiceUpsertSchema = z.object({
   isGstInvoice: z.boolean().default(true),
   taxMode: z.enum(['TAX_EXCLUSIVE', 'TAX_INCLUSIVE']).default('TAX_EXCLUSIVE'),
   invoiceDiscountType: z.enum(['NONE', 'PERCENT', 'FLAT']).default('NONE'),
-  invoiceDiscountValue: z.coerce.number().min(0).default(0),
+  invoiceDiscountValue: z.coerce.number().finite().min(0).max(999999999).default(0),
   roundOffEnabled: z.boolean().default(false),
   notes: z.string().trim().max(1000).optional().nullable(),
   terms: z.string().trim().max(1000).optional().nullable(),
@@ -134,7 +136,7 @@ export const invoiceUpsertSchema = z.object({
 
 export const recordPaymentSchema = z.object({
   invoiceId: z.string().uuid('Invoice is required'),
-  amount: z.coerce.number().positive('Payment amount must be positive'),
+  amount: z.coerce.number().finite().positive('Payment amount must be positive').max(999999999),
   paymentDate: z.string().min(1, 'Payment date is required'),
   method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'OTHER']),
   referenceNumber: z.string().trim().max(120).optional().nullable(),
@@ -143,7 +145,7 @@ export const recordPaymentSchema = z.object({
 });
 
 export const reversePaymentSchema = z.object({
-  amount: z.coerce.number().positive('Reversal amount must be positive'),
+  amount: z.coerce.number().finite().positive('Reversal amount must be positive').max(999999999),
   reason: z.string().trim().min(5, 'Provide a clear reason (min 5 characters)').max(400),
   idempotencyKey: z.string().trim().max(100).optional(),
 });
@@ -160,9 +162,9 @@ export const creditNoteCreateSchema = z.object({
       z.object({
         itemName: z.string().trim().min(1),
         hsnSac: z.string().trim().max(20).optional().nullable(),
-        quantity: z.coerce.number().positive(),
-        unitPrice: z.coerce.number().positive(),
-        taxRate: z.coerce.number().min(0).max(100),
+        quantity: z.coerce.number().finite().positive().max(9999999),
+        unitPrice: z.coerce.number().finite().positive().max(999999999),
+        taxRate: z.coerce.number().finite().min(0).max(100),
       }),
     )
     .min(1, 'Select at least one credit item'),
@@ -237,8 +239,8 @@ export const businessSettingsUpdateSchema = z.object({
 export const expenseSchema = z.object({
   category: z.string().trim().min(2).max(80),
   vendorName: z.string().trim().max(140).optional().nullable(),
-  amount: z.coerce.number().positive('Expense amount must be positive'),
-  taxAmount: z.coerce.number().min(0).default(0),
+  amount: z.coerce.number().finite().positive('Expense amount must be positive').max(999999999),
+  taxAmount: z.coerce.number().finite().min(0).max(999999999).default(0),
   expenseDate: z.string().min(1),
   method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'OTHER']).default('BANK_TRANSFER'),
   reference: z.string().trim().max(120).optional().nullable(),

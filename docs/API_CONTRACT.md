@@ -1,6 +1,6 @@
 # Viora Bills REST API Contract (`/api/v1`)
 
-Interactive OpenAPI / Swagger UI is served at **`GET /api/v1/docs`** (JSON spec at **`GET /api/v1/openapi.json`**).
+Interactive OpenAPI / Swagger UI is served in non-production environments at **`GET /api/v1/docs`** (JSON spec at **`GET /api/v1/openapi.json`**).
 
 ## Authentication & Security Headers
 
@@ -15,7 +15,8 @@ Interactive OpenAPI / Swagger UI is served at **`GET /api/v1/docs`** (JSON spec 
 - `POST /api/v1/auth/register` — Register user & enqueue email verification
 - `POST /api/v1/auth/verify-email` — Verify email token
 - `POST /api/v1/auth/login` — Authenticate and issue HttpOnly session + CSRF token
-- `POST /api/v1/auth/mfa/setup` | `/enable` | `/verify` — TOTP MFA enrollment & challenge
+- `POST /api/v1/auth/mfa/setup` | `/enable` | `/verify` — Initial TOTP MFA enrollment & challenge (`/setup` is blocked once MFA is enabled)
+- `POST /api/v1/auth/mfa/re-enroll/start` | `/confirm` — Authenticated MFA secret rotation (requires verified MFA + recent re-auth)
 - `POST /api/v1/auth/reauth` — Fresh password/MFA check for Super Admin sensitive actions
 - `POST /api/v1/auth/forgot-password` | `/reset-password` — Tokenized password reset
 - `GET /api/v1/auth/invite-info` | `POST /api/v1/auth/accept-invite` — Staff / Admin invitations
@@ -57,3 +58,6 @@ Interactive OpenAPI / Swagger UI is served at **`GET /api/v1/docs`** (JSON spec 
 - `GET /api/v1/superadmin/settings`, `PUT /settings/:key`
 - `GET /api/v1/superadmin/sessions`, `POST /:id/revoke`
 - `GET /api/v1/superadmin/audit`
+
+### Internal Background Processing (Cron / Worker)
+- `GET` / `POST /api/v1/internal/outbox/process` — Atomically claims (`FOR UPDATE SKIP LOCKED`) and processes pending/stale outbox email jobs with exponential backoff; authenticated via `Authorization: Bearer <CRON_SECRET>`.

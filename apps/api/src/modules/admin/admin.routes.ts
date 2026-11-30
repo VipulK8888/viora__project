@@ -10,6 +10,7 @@ import { prisma } from '../../lib/prisma.js';
 import { recordAuditEvent } from '../../lib/audit.js';
 import { randomToken, sha256 } from '../../lib/crypto.js';
 import { enqueueOutboxJob, executeOutboxJob, processPendingOutboxJobs } from '../../lib/outbox.js';
+import { parseOptionalDate } from '../../lib/query.js';
 import {
   authenticateSession,
   requirePermission,
@@ -17,7 +18,7 @@ import {
   verifyCsrf,
 } from '../../middleware/auth.js';
 import { AppError } from '../../middleware/errorHandler.js';
-import { env } from '../../config/env.js';
+import { env, shouldExposeOutboxPreviewToken } from '../../config/env.js';
 
 export const adminRouter = Router();
 
@@ -271,7 +272,7 @@ adminRouter.post(
       await processPendingOutboxJobs(5);
       res.json({
         message: `Password reset link queued for ${user.email}`,
-        ...(env.NODE_ENV !== 'production' ? { devResetToken: resetToken } : {}),
+        ...(shouldExposeOutboxPreviewToken() ? { devResetToken: resetToken } : {}),
       });
     } catch (err) {
       next(err);
@@ -517,11 +518,10 @@ adminRouter.post('/outbox/:id/retry', verifyCsrf, requirePermission(PERMISSIONS.
       res.json({ message: 'Job already completed', job });
       return;
     }
+    if (job.status === 'PROCESSING') {
+      throw new AppError(409, 'JOB_IN_PROGRESS', 'Outbox job is currently being processed');
+    }
 
-    await prisma.outboxJob.update({
-      where: { id: job.id },
-      data: { status: 'PENDING', scheduledAt: new Date() },
-    });
     await executeOutboxJob(job.id);
     await recordAuditEvent(prisma, {
       actorUserId: req.auth!.userId,
@@ -560,6 +560,10 @@ adminRouter.get('/announcements', requirePermission(PERMISSIONS.ADMIN_ANNOUNCEME
 adminRouter.post('/announcements', verifyCsrf, requirePermission(PERMISSIONS.ADMIN_ANNOUNCEMENTS_MANAGE), async (req, res, next) => {
   try {
     const input = announcementCreateSchema.parse(req.body);
+    if (input.targetScope === 'BUSINESS' && !input.targetBusinessId) {
+      throw new AppError(400, 'MISSING_TARGET_BUSINESS', 'Select a target business for business-scoped announcements');
+    }
+    const expiresAt = parseOptionalDate(input.expiresAt, 'expiresAt') ?? null;
     const created = await prisma.announcement.create({
       data: {
         title: input.title,
@@ -567,7 +571,7 @@ adminRouter.post('/announcements', verifyCsrf, requirePermission(PERMISSIONS.ADM
         severity: input.severity,
         targetScope: input.targetScope,
         targetBusinessId: input.targetScope === 'BUSINESS' ? input.targetBusinessId ?? null : null,
-        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+        expiresAt,
         createdById: req.auth!.userId,
       },
     });

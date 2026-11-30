@@ -40,12 +40,33 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
+  if (err instanceof Prisma.PrismaClientValidationError) {
+    res.status(400).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid query or request parameters',
+        requestId: req.requestId,
+      },
+    });
+    return;
+  }
+
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
       res.status(409).json({
         error: {
           code: 'CONFLICT',
           message: 'A record with this unique identifier already exists',
+          requestId: req.requestId,
+        },
+      });
+      return;
+    }
+    if (err.code === 'P2034') {
+      res.status(409).json({
+        error: {
+          code: 'CONFLICT',
+          message: 'Concurrent modification detected. Please retry.',
           requestId: req.requestId,
         },
       });

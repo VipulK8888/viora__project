@@ -199,15 +199,6 @@ export function calculateInvoiceTotals(
     const lineDiscount = computeLineDiscount(gross, dType, dVal);
     const netAfterLineDiscount = round2(gross.minus(lineDiscount));
 
-    let baseBeforeInvoiceDiscount: Decimal;
-    if (taxMode === 'TAX_INCLUSIVE' && input.isGstInvoice && rate.gt(0)) {
-      baseBeforeInvoiceDiscount = round2(
-        netAfterLineDiscount.div(new Decimal(1).plus(rate.div(100))),
-      );
-    } else {
-      baseBeforeInvoiceDiscount = netAfterLineDiscount;
-    }
-
     return {
       raw: item,
       qty,
@@ -218,7 +209,6 @@ export function calculateInvoiceTotals(
       gross,
       lineDiscount,
       netAfterLineDiscount,
-      baseBeforeInvoiceDiscount,
     };
   });
 
@@ -251,20 +241,50 @@ export function calculateInvoiceTotals(
     invoiceDiscountAmount = round2(invoiceDiscountValue);
   }
 
-  // Distribute invoice-level discount proportionally across lines so GST splits remain exact
-  let remainingInvoiceDiscount = invoiceDiscountAmount;
-  const calculatedItems: CalculatedLineItem[] = intermediateLines.map((line, idx) => {
-    let allocatedInvDiscount = new Decimal(0);
-    if (invoiceDiscountAmount.gt(0) && sumAfterLineDiscounts.gt(0)) {
-      if (idx === intermediateLines.length - 1) {
-        allocatedInvDiscount = remainingInvoiceDiscount;
-      } else {
-        allocatedInvDiscount = round2(
-          invoiceDiscountAmount.mul(line.netAfterLineDiscount).div(sumAfterLineDiscounts),
-        );
-        remainingInvoiceDiscount = remainingInvoiceDiscount.minus(allocatedInvDiscount);
+  // Deterministic Largest Remainder (Hamilton) allocation in integer paise with per-line cap.
+  // Guarantees: 0 <= allocated[i] <= line.netAfterLineDiscount, and sum(allocated) === invoiceDiscountAmount.
+  const totalDiscountPaise = invoiceDiscountAmount.mul(100).round();
+  const sumEligiblePaise = sumAfterLineDiscounts.mul(100).round();
+  const allocatedPaisePerLine: Decimal[] = intermediateLines.map(() => new Decimal(0));
+
+  if (totalDiscountPaise.gt(0) && sumEligiblePaise.gt(0)) {
+    const capsPaise = intermediateLines.map((l) => l.netAfterLineDiscount.mul(100).round());
+    const remainders: Array<{ idx: number; frac: Decimal }> = [];
+    let allocatedSum = new Decimal(0);
+
+    for (let i = 0; i < intermediateLines.length; i++) {
+      const cap = capsPaise[i]!;
+      if (cap.lte(0)) {
+        allocatedPaisePerLine[i] = new Decimal(0);
+        remainders.push({ idx: i, frac: new Decimal(-1) });
+        continue;
+      }
+      const exact = totalDiscountPaise.mul(cap).div(sumEligiblePaise);
+      const floored = Decimal.min(cap, exact.floor());
+      allocatedPaisePerLine[i] = floored;
+      allocatedSum = allocatedSum.plus(floored);
+      remainders.push({ idx: i, frac: exact.minus(floored) });
+    }
+
+    let leftPaise = totalDiscountPaise.minus(allocatedSum).toNumber();
+    if (leftPaise > 0) {
+      remainders.sort((a, b) => {
+        const diff = b.frac.comparedTo(a.frac);
+        return diff !== 0 ? diff : a.idx - b.idx;
+      });
+      for (const entry of remainders) {
+        if (leftPaise <= 0) break;
+        const cap = capsPaise[entry.idx]!;
+        if (allocatedPaisePerLine[entry.idx]!.lt(cap)) {
+          allocatedPaisePerLine[entry.idx] = allocatedPaisePerLine[entry.idx]!.plus(1);
+          leftPaise -= 1;
+        }
       }
     }
+  }
+
+  const calculatedItems: CalculatedLineItem[] = intermediateLines.map((line, idx) => {
+    const allocatedInvDiscount = allocatedPaisePerLine[idx]!.div(100);
 
     const netAfterAllDiscounts = round2(
       line.netAfterLineDiscount.minus(allocatedInvDiscount),
@@ -420,6 +440,9 @@ export function derivePaymentMetrics(
   }
 
   const due = typeof input.dueDate === 'string' ? new Date(input.dueDate) : input.dueDate;
+  if (Number.isNaN(due.getTime())) {
+    throw new Error('Invalid due date');
+  }
   const now = input.asOfDate ?? new Date();
   const dueDay = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), due.getUTCDate()));
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -520,10 +543,13 @@ function integerToIndianWords(n: number): string {
 }
 
 export function amountInWordsINR(value: Decimal.Value): string {
-  const d = round2(value).abs();
+  const rounded = round2(value);
+  const isNeg = rounded.lt(0);
+  const d = rounded.abs();
   const rupees = d.floor().toNumber();
   const paise = d.minus(rupees).mul(100).round().toNumber();
-  const rupeePart = `Rupees ${integerToIndianWords(rupees)}`;
+  const prefix = isNeg ? 'Minus ' : '';
+  const rupeePart = `${prefix}Rupees ${integerToIndianWords(rupees)}`;
   if (paise > 0) {
     return `${rupeePart} and ${twoDigitsToWords(paise)} Paise Only`;
   }

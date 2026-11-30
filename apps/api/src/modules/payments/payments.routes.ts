@@ -8,10 +8,12 @@ import {
   recordPaymentSchema,
   reversePaymentSchema,
 } from '@viora/shared';
-import { prisma } from '../../lib/prisma.js';
+import { prisma, runSerializableWithRetry } from '../../lib/prisma.js';
 import { recordAuditEvent } from '../../lib/audit.js';
 import { generateReceiptPdfBuffer } from '../../lib/pdf.js';
-import { enqueueOutboxJob } from '../../lib/outbox.js';
+import { enqueueOutboxJob, processPendingOutboxJobs } from '../../lib/outbox.js';
+import { parseOptionalDate, parsePagination } from '../../lib/query.js';
+import { deletePrivateFile } from '../../lib/storage.js';
 import {
   authenticateSession,
   requireActiveBusiness,
@@ -29,10 +31,9 @@ paymentsRouter.get('/', requirePermission(PERMISSIONS.PAYMENTS_READ), async (req
     const businessId = req.auth!.activeBusinessId!;
     const method = String(req.query.method ?? '').toUpperCase();
     const q = String(req.query.q ?? '').trim();
-    const from = req.query.from ? new Date(String(req.query.from)) : undefined;
-    const to = req.query.to ? new Date(String(req.query.to)) : undefined;
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 25)));
+    const from = parseOptionalDate(req.query.from, 'from');
+    const to = parseOptionalDate(req.query.to, 'to');
+    const { page, pageSize } = parsePagination(req.query, 25);
 
     const where: Prisma.PaymentWhereInput = {
       businessId,
@@ -114,8 +115,7 @@ paymentsRouter.post(
       const idempotencyKey =
         req.header('idempotency-key') || input.idempotencyKey || undefined;
 
-      const result = await prisma.$transaction(
-        async (tx) => {
+      const result = await runSerializableWithRetry(async (tx) => {
           if (idempotencyKey) {
             const existing = await tx.payment.findFirst({
               where: { businessId, idempotencyKey },
@@ -184,16 +184,22 @@ paymentsRouter.post(
             dueDate: invoice.dueDate,
           });
 
+          const oldPdfPath = invoice.pdfPath;
           const updatedInvoice = await tx.invoice.update({
             where: { id: invoice.id },
             data: {
               paidTotal: newPaidTotal.toFixed(2),
               balanceDue: metrics.balanceDue,
               paymentStatus: metrics.paymentStatus,
+              pdfPath: null,
+              pdfRevision: { increment: 1 },
             },
           });
 
-          const settings = invoice.business.settings!;
+          const settings = invoice.business.settings;
+          if (!settings) {
+            throw new AppError(400, 'SETTINGS_MISSING', 'Business settings must be configured');
+          }
           const fy = getIndianFinancialYear(
             payDate,
             settings.financialYearRule === 'CALENDAR' ? 'CALENDAR' : 'APRIL_MARCH',
@@ -263,16 +269,15 @@ paymentsRouter.post(
               balanceDue: updatedInvoice.balanceDue.toFixed(2),
             },
             duplicate: false,
+            oldPdfPath,
           };
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          maxWait: 5000,
-          timeout: 15000,
-        },
-      );
+        });
 
-      res.status(result.duplicate ? 200 : 201).json(result);
+      if ('oldPdfPath' in result && result.oldPdfPath) {
+        await deletePrivateFile(result.oldPdfPath).catch(() => {});
+      }
+      const { oldPdfPath: _ignoredPdf, ...responseBody } = result as typeof result & { oldPdfPath?: string | null };
+      res.status(result.duplicate ? 200 : 201).json(responseBody);
     } catch (err) {
       next(err);
     }
@@ -292,8 +297,7 @@ paymentsRouter.post(
       const idempotencyKey =
         req.header('idempotency-key') || input.idempotencyKey || undefined;
 
-      const result = await prisma.$transaction(
-        async (tx) => {
+      const result = await runSerializableWithRetry(async (tx) => {
           if (idempotencyKey) {
             const existingRev = await tx.paymentReversal.findFirst({
               where: { businessId, idempotencyKey },
@@ -308,6 +312,9 @@ paymentsRouter.post(
           if (!payment) throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment not found');
 
           const revAmount = new Decimal(input.amount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+          if (revAmount.lte(0)) {
+            throw new AppError(400, 'INVALID_AMOUNT', 'Reversal amount must be greater than zero');
+          }
           const reversible = new Decimal(payment.amount.toString()).minus(
             payment.reversedAmount.toString(),
           );
@@ -350,12 +357,15 @@ paymentsRouter.post(
             dueDate: invoice.dueDate,
           });
 
+          const oldPdfPath = invoice.pdfPath;
           await tx.invoice.update({
             where: { id: invoice.id },
             data: {
               paidTotal: newPaidTotal.toFixed(2),
               balanceDue: metrics.balanceDue,
               paymentStatus: metrics.paymentStatus,
+              pdfPath: null,
+              pdfRevision: { increment: 1 },
             },
           });
 
@@ -376,12 +386,14 @@ paymentsRouter.post(
             },
           });
 
-          return { reversal, duplicate: false };
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
+          return { reversal, duplicate: false, oldPdfPath };
+        });
 
-      res.status(result.duplicate ? 200 : 201).json(result);
+      if ('oldPdfPath' in result && result.oldPdfPath) {
+        await deletePrivateFile(result.oldPdfPath).catch(() => {});
+      }
+      const { oldPdfPath: _ignoredRevPdf, ...revResponseBody } = result as typeof result & { oldPdfPath?: string | null };
+      res.status(result.duplicate ? 200 : 201).json(revResponseBody);
     } catch (err) {
       next(err);
     }
@@ -425,6 +437,8 @@ paymentsRouter.post(
         ipAddress: req.clientIp,
         requestId: req.requestId,
       });
+
+      await processPendingOutboxJobs(5).catch(() => {});
 
       res.status(201).json({ message: 'Payment reminder queued', jobId: job.id });
     } catch (err) {

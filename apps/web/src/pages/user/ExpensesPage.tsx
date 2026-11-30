@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Receipt, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { EmptyState, LoadingPanel, Modal, Money, StatusBadge } from '../../components/ui';
+import { EmptyState, LoadingPanel, Modal, Money, PageEnter, StatusBadge } from '../../components/ui';
 
 export function ExpensesPage() {
   const qc = useQueryClient();
@@ -47,6 +47,16 @@ export function ExpensesPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['expenses'] });
       setModalOpen(false);
+      setForm({
+        category: 'Office & Utilities',
+        vendorName: '',
+        amount: '',
+        taxAmount: '0',
+        expenseDate: new Date().toISOString().slice(0, 10),
+        method: 'UPI',
+        reference: '',
+        notes: '',
+      });
     },
     onError: (err) => setError(err instanceof Error ? err.message : 'Failed to save expense'),
   });
@@ -54,16 +64,17 @@ export function ExpensesPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/expenses/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['expenses'] }),
+    onError: (err) => setError(err instanceof Error ? err.message : 'Failed to delete expense'),
   });
 
   return (
-    <div className="space-y-5">
+    <PageEnter className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
             Business Expenses
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             Optional module (controlled via Super Admin feature flags) • Total:{' '}
             <strong className="text-[#0D1A33]">
               <Money value={data?.totalAmount ?? 0} />
@@ -76,7 +87,7 @@ export function ExpensesPage() {
             setError('');
             setModalOpen(true);
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#FF6A2B] px-4 py-2.5 text-sm font-semibold text-white"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#e5581c]"
         >
           <Plus className="h-4 w-4" /> Record Expense
         </button>
@@ -184,7 +195,7 @@ export function ExpensesPage() {
               />
             </div>
             <div>
-              <label htmlFor="expense-date" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="expense-date" className="block text-xs font-medium text-slate-700">
                 Date *
               </label>
               <input
@@ -193,7 +204,64 @@ export function ExpensesPage() {
                 required
                 value={form.expenseDate}
                 onChange={(e) => setForm({ ...form, expenseDate: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
+              />
+            </div>
+            <div>
+              <label htmlFor="expense-tax" className="block text-xs font-medium text-slate-700">
+                GST / Tax (₹)
+              </label>
+              <input
+                id="expense-tax"
+                type="number"
+                step="0.01"
+                min="0"
+                value={form.taxAmount}
+                onChange={(e) => setForm({ ...form, taxAmount: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
+              />
+            </div>
+            <div>
+              <label htmlFor="expense-method" className="block text-xs font-medium text-slate-700">
+                Payment Method
+              </label>
+              <select
+                id="expense-method"
+                value={form.method}
+                onChange={(e) => setForm({ ...form, method: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
+              >
+                <option value="UPI">UPI</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="CASH">Cash</option>
+                <option value="CARD">Card</option>
+                <option value="OTHER">Other</option>
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label htmlFor="expense-ref" className="block text-xs font-medium text-slate-700">
+                Reference / Bill #
+              </label>
+              <input
+                id="expense-ref"
+                type="text"
+                value={form.reference}
+                onChange={(e) => setForm({ ...form, reference: e.target.value })}
+                placeholder="UTR / Invoice # / Receipt ref"
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
+              />
+            </div>
+            <div className="col-span-2">
+              <label htmlFor="expense-notes" className="block text-xs font-medium text-slate-700">
+                Notes
+              </label>
+              <textarea
+                id="expense-notes"
+                rows={2}
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                placeholder="Optional expense details..."
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none focus:ring-2 focus:ring-[#0D1A33]/10"
               />
             </div>
           </div>
@@ -202,19 +270,20 @@ export function ExpensesPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm"
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white"
+              disabled={createMutation.isPending}
+              className="rounded-lg bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#e5581c] disabled:opacity-60"
             >
-              Save Expense
+              {createMutation.isPending ? 'Saving...' : 'Save Expense'}
             </button>
           </div>
         </form>
       </Modal>
-    </div>
+    </PageEnter>
   );
 }

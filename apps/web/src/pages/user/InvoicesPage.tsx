@@ -78,20 +78,20 @@ export function InvoicesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">Invoices</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">Invoices</h1>
+          <p className="mt-0.5 text-xs text-slate-500">
             Create GST or non-GST invoices, download PDFs, and track collections
           </p>
         </div>
         <Link
           to="/app/invoices/new"
-          className="inline-flex items-center gap-2 rounded-xl bg-[#FF6A2B] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#e5581c]"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-3.5 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-[#e5581c] transition-colors"
         >
-          <Plus className="h-4 w-4" /> Create Invoice
+          <Plus className="h-3.5 w-3.5" /> Create invoice
         </Link>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative min-w-64 flex-1">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -102,8 +102,8 @@ export function InvoicesPage() {
                 setQ(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search by invoice number or customer name..."
-              className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-sm"
+              placeholder="Search by invoice number or customer name"
+              className="w-full rounded-lg border border-slate-200 py-1.5 pl-9 pr-3 text-xs focus:border-[#0D1A33] focus:outline-none"
             />
           </div>
           <div className="flex items-center gap-2 text-xs">
@@ -114,7 +114,7 @@ export function InvoicesPage() {
                 setFromDate(e.target.value);
                 setPage(1);
               }}
-              className="rounded-xl border border-slate-200 px-2.5 py-2"
+              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
             />
             <span className="text-slate-400">to</span>
             <input
@@ -124,12 +124,12 @@ export function InvoicesPage() {
                 setToDate(e.target.value);
                 setPage(1);
               }}
-              className="rounded-xl border border-slate-200 px-2.5 py-2"
+              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
             />
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1">
           {tabs.map(([key, label]) => (
             <button
               key={key}
@@ -138,10 +138,10 @@ export function InvoicesPage() {
                 setFilterTab(key);
                 setPage(1);
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 filterTab === key
                   ? 'bg-[#0D1A33] text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
               }`}
             >
               {label}
@@ -156,29 +156,29 @@ export function InvoicesPage() {
         <EmptyState
           title="No invoices match your filter"
           description="Create a new invoice or adjust your search criteria."
-          icon={<FileText className="h-6 w-6" />}
+          icon={<FileText className="h-5 w-5" />}
           action={
             <Link
               to="/app/invoices/new"
-              className="rounded-xl bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white"
+              className="rounded-lg bg-[#FF6A2B] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#e5581c] transition-colors"
             >
-              + Create Invoice
+              Create invoice
             </Link>
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <thead className="bg-slate-50/80 text-xs font-medium text-slate-600 border-b border-slate-100">
                 <tr>
-                  <th className="px-5 py-3">Invoice #</th>
-                  <th className="px-5 py-3">Customer</th>
-                  <th className="px-5 py-3">Issue / Due</th>
-                  <th className="px-5 py-3">Lifecycle & Payment</th>
-                  <th className="px-5 py-3 text-right">Total</th>
-                  <th className="px-5 py-3 text-right">Balance</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-5 py-3 font-medium">Invoice #</th>
+                  <th className="px-5 py-3 font-medium">Customer</th>
+                  <th className="px-5 py-3 font-medium">Issue / Due</th>
+                  <th className="px-5 py-3 font-medium">Lifecycle & Payment</th>
+                  <th className="px-5 py-3 text-right font-medium">Total</th>
+                  <th className="px-5 py-3 text-right font-medium">Balance</th>
+                  <th className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

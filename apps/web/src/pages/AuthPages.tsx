@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { motion } from 'motion/react';
 import {
   INDIAN_STATES,
   extractStateFromGstin,
@@ -20,6 +21,42 @@ import { computeTotpCodeClient } from '../lib/totpPreview';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from '../components/BrandLogo';
 
+function BigBrandLogo() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.35, ease: 'easeOut' }}
+      className="flex flex-col items-center text-center"
+    >
+      <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-white/15 bg-radial from-[#1E3A5F] to-[#0D1A33] shadow-2xl">
+        <svg viewBox="0 0 32 32" className="h-14 w-14" fill="none" aria-hidden="true">
+          <path
+            d="M7 8.5L15.5 23.5L20 15.5"
+            stroke="#8FB4E3"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M17.5 8.5L25 8.5L20.5 16.5"
+            stroke="#FF6A2B"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+      <div className="mt-6 font-display text-4xl font-extrabold tracking-tight text-white">
+        Viora <span className="text-[#FF6A2B]">Bills</span>
+      </div>
+      <p className="mt-2 text-sm font-medium tracking-wide text-slate-400">
+        Enterprise Billing & GST Suite
+      </p>
+    </motion.div>
+  );
+}
+
 function AuthShell({
   title,
   subtitle,
@@ -30,45 +67,28 @@ function AuthShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen bg-[#F4F7FB]">
-      <div className="hidden w-[44%] flex-col justify-between bg-[#0D1A33] p-10 text-white lg:flex">
-        <BrandLogo dark subtitle="Viora Tech • Nashik" />
-        <div className="max-w-md space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#8FB4E3]">
-            <Sparkles className="h-3.5 w-3.5 text-[#FF6A2B]" />
-            Multi-Tenant GST & Business Billing
-          </div>
-          <h1 className="font-display text-4xl font-extrabold leading-tight">
-            Precision invoicing, <span className="text-[#FF6A2B]">zero tax guesswork.</span>
-          </h1>
-          <p className="text-sm leading-relaxed text-slate-300">
-            Manage customers, products, GST/non-GST invoices, payment receipts, credit notes, and real-time sales insights inside a secure tenant-isolated workspace.
-          </p>
-          <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
-            <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-              <div className="font-bold text-[#8FB4E3]">Server-Verified GST</div>
-              <div className="mt-1 text-slate-300">Decimal CGST/SGST & IGST splits with immutable snapshots.</div>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-              <div className="font-bold text-[#FF6A2B]">3-Portal Governance</div>
-              <div className="mt-1 text-slate-300">Isolated Business, Admin Ops & Super Admin portals.</div>
-            </div>
-          </div>
-        </div>
-        <div className="text-xs text-slate-400">
-          Viora Bills v1.0 • Built with PostgreSQL, Prisma & React
-        </div>
+    <div className="flex min-h-screen">
+      {/* Left 50% split with big company logo */}
+      <div className="relative hidden w-1/2 flex-col items-center justify-center overflow-hidden bg-[#0D1A33] p-12 text-white lg:flex">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(143,180,227,0.08)_0,transparent_70%)]" />
+        <BigBrandLogo />
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
+      {/* Right 50% split with login form */}
+      <div className="flex w-full flex-1 flex-col items-center justify-center bg-[#F4F7FB] p-6 sm:p-12 lg:w-1/2">
         <div className="mb-6 lg:hidden">
-          <BrandLogo subtitle="Viora Tech • Billing Suite" />
+          <BrandLogo subtitle="Billing Suite" />
         </div>
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-lg shadow-slate-200/50">
-          <h2 className="font-display text-2xl font-extrabold text-[#0D1A33]">{title}</h2>
-          <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: 'easeOut' }}
+          className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 shadow-sm"
+        >
+          <h2 className="font-display text-xl font-semibold text-[#0D1A33]">{title}</h2>
+          <p className="mt-1 text-xs text-slate-500">{subtitle}</p>
           <div className="mt-6">{children}</div>
-        </div>
+        </motion.div>
       </div>
     </div>
   );
@@ -154,7 +174,7 @@ export function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@company.in"
-              className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-[#0D1A33] focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-[#0D1A33] focus:outline-none"
               required
             />
           </div>
@@ -162,10 +182,10 @@ export function LoginPage() {
 
         <div>
           <div className="flex items-center justify-between">
-            <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">
               Password
             </label>
-            <Link to="/forgot-password" className="text-xs font-semibold text-[#FF6A2B] hover:underline">
+            <Link to="/forgot-password" className="text-xs font-medium text-[#FF6A2B] hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -177,7 +197,7 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-[#0D1A33] focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-[#0D1A33] focus:outline-none"
               required
             />
           </div>
@@ -185,8 +205,8 @@ export function LoginPage() {
 
         {showMfaField && (
           <div>
-            <label htmlFor="login-mfa-code" className="block text-xs font-semibold text-slate-700">
-              6-Digit Authenticator Code (Optional unless enabled)
+            <label htmlFor="login-mfa-code" className="block text-xs font-medium text-slate-700">
+              6-digit authenticator code (optional unless enabled)
             </label>
             <input
               id="login-mfa-code"
@@ -195,13 +215,13 @@ export function LoginPage() {
               onChange={(e) => setMfaCode(e.target.value)}
               placeholder="123456"
               maxLength={6}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tracking-widest focus:border-[#0D1A33] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm tabular-nums tracking-widest focus:border-[#0D1A33] focus:outline-none"
             />
           </div>
         )}
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
             {error}
           </div>
         )}
@@ -209,9 +229,9 @@ export function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D1A33] py-2.5 text-sm font-semibold text-white transition hover:bg-[#16274a] disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0D1A33] py-2 text-sm font-medium text-white transition-colors hover:bg-[#16274a] disabled:opacity-60"
         >
-          {loading ? 'Signing in...' : 'Sign In'}
+          {loading ? 'Signing in...' : 'Sign in'}
           <ArrowRight className="h-4 w-4 text-[#FF6A2B]" />
         </button>
       </form>
@@ -219,51 +239,51 @@ export function LoginPage() {
       {pubConfig?.enablePublicRegistration !== false && (
         <p className="mt-5 text-center text-xs text-slate-600">
           New to Viora Bills?{' '}
-          <Link to="/register" className="font-bold text-[#FF6A2B] hover:underline">
-            Create a Business Account
+          <Link to="/register" className="font-semibold text-[#FF6A2B] hover:underline">
+            Create a business account
           </Link>
         </p>
       )}
 
       {pubConfig?.enableDemoQuickfill && (
-        <div className="mt-6 rounded-xl border border-[#8FB4E3]/40 bg-[#8FB4E3]/10 p-3.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#0D1A33]">
-            Prototype Demo Accounts (Click to Fill)
+        <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+          <div className="text-xs font-medium text-slate-700">
+            Prototype demo accounts (click to fill)
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => quickFill('owner@nashiktraders.in', 'VioraUser@123')}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#0D1A33] hover:border-slate-400 transition-colors"
             >
               Business Owner
-              <div className="font-normal text-slate-500">Nashik Precision</div>
+              <div className="font-normal text-slate-500 text-[11px]">Nashik Precision</div>
             </button>
             <button
               type="button"
               onClick={() => quickFill('billing@nashiktraders.in', 'VioraUser@123')}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#0D1A33] hover:border-slate-400 transition-colors"
             >
               Billing Staff
-              <div className="font-normal text-slate-500">Scoped RBAC</div>
+              <div className="font-normal text-slate-500 text-[11px]">Scoped RBAC</div>
             </button>
             <button
               type="button"
               onClick={() => quickFill('admin@viorabills.in', 'VioraAdmin@123')}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#0D1A33] hover:border-slate-400 transition-colors"
             >
               Platform Admin
-              <div className="font-normal text-slate-500">
+              <div className="font-normal text-slate-500 text-[11px]">
                 {pubConfig?.enableMfa ? 'MFA Enforced' : 'Operations Portal'}
               </div>
             </button>
             <button
               type="button"
               onClick={() => quickFill('superadmin@viorabills.in', 'VioraSuper@123')}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+              className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#0D1A33] hover:border-slate-400 transition-colors"
             >
               Super Admin
-              <div className="font-normal text-slate-500">
+              <div className="font-normal text-slate-500 text-[11px]">
                 {pubConfig?.enableMfa ? 'Governance + MFA' : 'Governance Portal'}
               </div>
             </button>
@@ -420,10 +440,12 @@ export function VerifyEmailPage() {
   const [token, setToken] = useState(params.get('token') || '');
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [msg, setMsg] = useState('');
+  const attemptedTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     const t = params.get('token');
-    if (t) {
+    if (t && attemptedTokenRef.current !== t) {
+      attemptedTokenRef.current = t;
       api
         .post<{ message: string }>('/auth/verify-email', { token: t })
         .then((r) => {
@@ -613,7 +635,7 @@ export function AcceptInvitePage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  const { data: info } = useQuery({
+  const { data: info, isError: inviteError } = useQuery({
     queryKey: ['invite-info', token],
     queryFn: () =>
       api.get<{
@@ -651,6 +673,11 @@ export function AcceptInvitePage() {
       }
     >
       <form onSubmit={accept} className="space-y-4">
+        {inviteError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            This invitation link is invalid, expired, or has already been accepted.
+          </div>
+        )}
         {info && (
           <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
             Invited email: <strong>{info.email}</strong>
@@ -713,7 +740,9 @@ export function MfaGatePage() {
       api
         .post<{ secretBase32: string; qrDataUrl: string }>('/auth/mfa/setup', {})
         .then(setSetupData)
-        .catch(() => {});
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : 'Failed to initialize MFA setup');
+        });
     }
   }, [auth?.mfaSetupRequired, setupData]);
 
@@ -722,14 +751,15 @@ export function MfaGatePage() {
     setError('');
     setLoading(true);
     try {
+      const role = auth?.user?.platformRole;
       if (auth?.mfaSetupRequired) {
         await api.post('/auth/mfa/enable', { code });
       } else {
         await api.post('/auth/mfa/verify', { code });
       }
       await refetchAuth();
-      if (auth?.user?.platformRole === 'SUPER_ADMIN') navigate('/super-admin');
-      else if (auth?.user?.platformRole === 'ADMIN') navigate('/admin');
+      if (role === 'SUPER_ADMIN') navigate('/super-admin');
+      else if (role === 'ADMIN') navigate('/admin');
       else navigate('/app');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'MFA verification failed');

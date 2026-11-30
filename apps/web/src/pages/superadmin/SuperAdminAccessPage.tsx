@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../../lib/api';
-import { LoadingPanel, StatusBadge } from '../../components/ui';
+import { LoadingPanel, PageEnter, StatusBadge } from '../../components/ui';
 
 export function SuperAdminAccessPage() {
   const qc = useQueryClient();
   const [inviteEmail, setInviteEmail] = useState('');
   const [devToken, setDevToken] = useState('');
+  const [errNotice, setErrNotice] = useState('');
 
   const { data: adminsData, isLoading } = useQuery({
     queryKey: ['superadmin-admins'],
@@ -56,24 +57,50 @@ export function SuperAdminAccessPage() {
     mutationFn: () =>
       api.post<{ devInviteToken?: string }>('/superadmin/admins/invite', { email: inviteEmail }),
     onSuccess: (res) => {
+      setErrNotice('');
       setInviteEmail('');
       if (res.devInviteToken) setDevToken(res.devInviteToken);
       qc.invalidateQueries({ queryKey: ['superadmin-admins'] });
     },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Invite failed'),
+  });
+
+  const adminStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: 'ACTIVE' | 'DISABLED' }) =>
+      api.patch(`/superadmin/admins/${id}/status`, { status }),
+    onSuccess: () => {
+      setErrNotice('');
+      qc.invalidateQueries({ queryKey: ['superadmin-admins'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Status update failed'),
+  });
+
+  const revokeSessionMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/superadmin/sessions/${id}/revoke`),
+    onSuccess: () => {
+      setErrNotice('');
+      qc.invalidateQueries({ queryKey: ['superadmin-sessions'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Revoke failed'),
   });
 
   if (isLoading) return <LoadingPanel label="Loading admin directory & RBAC..." />;
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
           Admin Management, Sessions & RBAC Matrix
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
           Provision invite-only platform admins, inspect active sessions, and review least-privilege roles
         </p>
       </div>
+      {errNotice && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+          {errNotice}
+        </div>
+      )}
 
       {/* Invite Admin */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -97,7 +124,8 @@ export function SuperAdminAccessPage() {
           />
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white"
+            disabled={inviteMutation.isPending}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4" /> Send Admin Invite
           </button>
@@ -144,13 +172,14 @@ export function SuperAdminAccessPage() {
                   {a.platformRole === 'ADMIN' && (
                     <button
                       type="button"
-                      onClick={async () => {
-                        await api.patch(`/superadmin/admins/${a.id}/status`, {
+                      disabled={adminStatusMutation.isPending}
+                      onClick={() =>
+                        adminStatusMutation.mutate({
+                          id: a.id,
                           status: a.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE',
-                        });
-                        qc.invalidateQueries({ queryKey: ['superadmin-admins'] });
-                      }}
-                      className="rounded-lg border border-slate-200 px-3 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                        })
+                      }
+                      className="rounded-lg border border-slate-200 px-3 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                     >
                       {a.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
                     </button>
@@ -209,11 +238,9 @@ export function SuperAdminAccessPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={async () => {
-                    await api.post(`/superadmin/sessions/${s.id}/revoke`);
-                    qc.invalidateQueries({ queryKey: ['superadmin-sessions'] });
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600"
+                  disabled={revokeSessionMutation.isPending}
+                  onClick={() => revokeSessionMutation.mutate(s.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 disabled:opacity-50"
                 >
                   <Trash2 className="h-3 w-3" /> Revoke
                 </button>
@@ -222,6 +249,6 @@ export function SuperAdminAccessPage() {
           </div>
         </div>
       </div>
-    </div>
+    </PageEnter>
   );
 }

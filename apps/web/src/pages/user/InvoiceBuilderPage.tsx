@@ -12,9 +12,10 @@ import {
 import { ArrowLeft, CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { LoadingPanel } from '../../components/ui';
+import { LoadingPanel, PageEnter } from '../../components/ui';
 
 interface DraftLine {
+  uid: string;
   productId: string;
   itemName: string;
   itemDescription: string;
@@ -29,6 +30,7 @@ interface DraftLine {
 
 export function InvoiceBuilderPage() {
   const { id } = useParams();
+  const [createdDraftId, setCreatedDraftId] = useState<string | null>(null);
   const isEditing = Boolean(id);
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -57,6 +59,7 @@ export function InvoiceBuilderPage() {
   const [terms, setTerms] = useState(settings?.defaultTerms || '');
   const [items, setItems] = useState<DraftLine[]>([
     {
+      uid: crypto.randomUUID(),
       productId: '',
       itemName: '',
       itemDescription: '',
@@ -155,6 +158,7 @@ export function InvoiceBuilderPage() {
       setTerms(inv.terms || '');
       setItems(
         inv.items.map((it) => ({
+          uid: crypto.randomUUID(),
           productId: it.productId || '',
           itemName: it.itemName,
           itemDescription: it.itemDescription || '',
@@ -271,11 +275,15 @@ export function InvoiceBuilderPage() {
         })),
       };
 
-      const saved = isEditing
-        ? await api.put<{ invoice: { id: string } }>(`/invoices/${id}`, payload)
+      const targetId = id ?? createdDraftId;
+      const saved = targetId
+        ? await api.put<{ invoice: { id: string } }>(`/invoices/${targetId}`, payload)
         : await api.post<{ invoice: { id: string } }>('/invoices', payload);
 
       const savedId = saved.invoice.id;
+      if (!targetId) {
+        setCreatedDraftId(savedId);
+      }
 
       if (issueImmediately) {
         await api.post(
@@ -300,18 +308,19 @@ export function InvoiceBuilderPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            aria-label="Go back"
+            className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+            <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
               {isEditing ? 'Edit Draft Invoice' : 'Create New Invoice'}
             </h1>
             <p className="text-xs text-slate-500">
@@ -324,7 +333,7 @@ export function InvoiceBuilderPage() {
             type="button"
             disabled={submitting}
             onClick={() => submitInvoice(false)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#0D1A33] hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-[#0D1A33] hover:bg-slate-50 disabled:opacity-50"
           >
             <Save className="h-4 w-4" /> Save Draft
           </button>
@@ -332,7 +341,7 @@ export function InvoiceBuilderPage() {
             type="button"
             disabled={submitting}
             onClick={() => submitInvoice(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF6A2B] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#e5581c]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#e5581c] disabled:opacity-50"
           >
             <CheckCircle2 className="h-4 w-4" />
             {submitting ? 'Processing...' : 'Save & Issue Invoice'}
@@ -462,6 +471,7 @@ export function InvoiceBuilderPage() {
                   setItems((prev) => [
                     ...prev,
                     {
+                      uid: crypto.randomUUID(),
                       productId: '',
                       itemName: '',
                       itemDescription: '',
@@ -484,7 +494,7 @@ export function InvoiceBuilderPage() {
             <div className="mt-4 space-y-4">
               {items.map((line, idx) => (
                 <div
-                  key={idx}
+                  key={line.uid}
                   className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5"
                 >
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
@@ -851,6 +861,6 @@ export function InvoiceBuilderPage() {
           </div>
         </div>
       </div>
-    </div>
+    </PageEnter>
   );
 }

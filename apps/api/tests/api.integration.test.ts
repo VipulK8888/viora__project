@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 
+import { assertIsolatedTestDatabase } from './setup.js';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
 import { generateCurrentTotpCode, hashPassword } from '../src/lib/crypto.js';
@@ -9,6 +10,7 @@ import { seedDatabase } from '../prisma/seed.js';
 const app = createApp();
 
 async function resetAndSeedTestDb() {
+  assertIsolatedTestDatabase();
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
       stored_files,

@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Megaphone, RefreshCw } from 'lucide-react';
 import { api } from '../../lib/api';
-import { LoadingPanel, StatusBadge } from '../../components/ui';
+import { LoadingPanel, PageEnter, StatusBadge } from '../../components/ui';
 
 export function AdminMonitoringPage() {
   const qc = useQueryClient();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [severity, setSeverity] = useState<'INFO' | 'MAINTENANCE' | 'WARNING'>('INFO');
+  const [errNotice, setErrNotice] = useState('');
 
   const { data: outboxData, isLoading: loadingOutbox } = useQuery({
     queryKey: ['admin-outbox'],
@@ -42,32 +43,53 @@ export function AdminMonitoringPage() {
 
   const retryMutation = useMutation({
     mutationFn: (id: string) => api.post(`/admin/outbox/${id}/retry`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-outbox'] }),
+    onSuccess: () => {
+      setErrNotice('');
+      qc.invalidateQueries({ queryKey: ['admin-outbox'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Retry failed'),
   });
 
   const publishMutation = useMutation({
     mutationFn: () =>
       api.post('/admin/announcements', { title, body, severity, targetScope: 'ALL_USERS' }),
     onSuccess: () => {
+      setErrNotice('');
       setTitle('');
       setBody('');
       qc.invalidateQueries({ queryKey: ['admin-announcements'] });
       qc.invalidateQueries({ queryKey: ['announcements'] });
     },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Publish failed'),
+  });
+
+  const toggleNoticeMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+      api.patch(`/admin/announcements/${id}`, { isActive }),
+    onSuccess: () => {
+      setErrNotice('');
+      qc.invalidateQueries({ queryKey: ['admin-announcements'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Update failed'),
   });
 
   if (loadingOutbox) return <LoadingPanel label="Loading monitoring queues..." />;
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
           Outbox Jobs & Scoped Announcements
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
           Monitor delivery queues, safely retry failed email/notification jobs, and publish notices
         </p>
       </div>
+      {errNotice && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+          {errNotice}
+        </div>
+      )}
 
       {/* Outbox Queue */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
@@ -98,11 +120,12 @@ export function AdminMonitoringPage() {
                   {j.lastError || '-'}
                 </td>
                 <td className="px-5 py-3 text-right">
-                  {j.status !== 'COMPLETED' && (
+                  {j.status !== 'COMPLETED' && j.status !== 'PROCESSING' && (
                     <button
                       type="button"
+                      disabled={retryMutation.isPending}
                       onClick={() => retryMutation.mutate(j.id)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#0D1A33] px-3 py-1 font-semibold text-white"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#0D1A33] px-3 py-1 font-semibold text-white disabled:opacity-50"
                     >
                       <RefreshCw className="h-3 w-3 text-[#FF6A2B]" /> Safe Retry
                     </button>
@@ -156,9 +179,10 @@ export function AdminMonitoringPage() {
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#FF6A2B] px-5 py-2 text-sm font-semibold text-white"
+              disabled={publishMutation.isPending}
+              className="rounded-lg bg-[#FF6A2B] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              Publish Notice
+              {publishMutation.isPending ? 'Publishing...' : 'Publish Notice'}
             </button>
           </form>
         </div>
@@ -172,11 +196,9 @@ export function AdminMonitoringPage() {
                   <strong className="text-[#0D1A33]">{a.title}</strong>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await api.patch(`/admin/announcements/${a.id}`, { isActive: !a.isActive });
-                      qc.invalidateQueries({ queryKey: ['admin-announcements'] });
-                    }}
-                    className="font-semibold text-[#FF6A2B] hover:underline"
+                    disabled={toggleNoticeMutation.isPending}
+                    onClick={() => toggleNoticeMutation.mutate({ id: a.id, isActive: !a.isActive })}
+                    className="font-semibold text-[#FF6A2B] hover:underline disabled:opacity-50"
                   >
                     {a.isActive ? 'Deactivate' : 'Activate'}
                   </button>
@@ -187,6 +209,6 @@ export function AdminMonitoringPage() {
           </div>
         </div>
       </div>
-    </div>
+    </PageEnter>
   );
 }

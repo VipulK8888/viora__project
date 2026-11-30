@@ -12,10 +12,11 @@ import {
   invoiceUpsertSchema,
   isIntraStateSupply,
 } from '@viora/shared';
-import { prisma } from '../../lib/prisma.js';
+import { prisma, runSerializableWithRetry } from '../../lib/prisma.js';
 import { recordAuditEvent } from '../../lib/audit.js';
 import { generateInvoicePdfBuffer, type InvoicePdfInput } from '../../lib/pdf.js';
-import { readPrivateFile, savePrivateFile } from '../../lib/storage.js';
+import { parseOptionalDate, parsePagination } from '../../lib/query.js';
+import { deletePrivateFile, readPrivateFile, savePrivateFile } from '../../lib/storage.js';
 import {
   authenticateSession,
   requireActiveBusiness,
@@ -59,28 +60,6 @@ function formatInvoiceRow(inv: {
   };
 }
 
-async function runSerializableWithRetry<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  const maxAttempts = 5;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await prisma.$transaction(fn, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        maxWait: 5000,
-        timeout: 15000,
-      });
-    } catch (err) {
-      const isSerializationConflict =
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        (err.code === 'P2034' || err.code === 'P2002');
-      if (!isSerializationConflict || attempt === maxAttempts) {
-        throw err;
-      }
-      await new Promise((r) => setTimeout(r, 30 * attempt));
-    }
-  }
-  throw new Error('Transaction retry exhausted');
-}
-
 invoicesRouter.get('/', requirePermission(PERMISSIONS.INVOICES_READ), async (req, res, next) => {
   try {
     const businessId = req.auth!.activeBusinessId!;
@@ -88,10 +67,9 @@ invoicesRouter.get('/', requirePermission(PERMISSIONS.INVOICES_READ), async (req
     const status = String(req.query.status ?? '').toUpperCase();
     const paymentStatus = String(req.query.paymentStatus ?? '').toUpperCase();
     const customerId = req.query.customerId ? String(req.query.customerId) : undefined;
-    const from = req.query.from ? new Date(String(req.query.from)) : undefined;
-    const to = req.query.to ? new Date(String(req.query.to)) : undefined;
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
+    const from = parseOptionalDate(req.query.from, 'from');
+    const to = parseOptionalDate(req.query.to, 'to');
+    const { page, pageSize } = parsePagination(req.query, 20);
 
     const nowStart = new Date();
     nowStart.setUTCHours(0, 0, 0, 0);
@@ -626,18 +604,47 @@ invoicesRouter.post(
           roundOffEnabled: Number(draft.roundOff) !== 0 || settings.roundOffEnabled,
         });
 
-        // Optional inventory stock deduction
+        // Optional inventory stock deduction with non-negative stock check
         for (const item of draft.items) {
           if (item.productId) {
             const prod = await tx.product.findFirst({
               where: { id: item.productId, businessId },
             });
             if (prod && prod.trackStock) {
+              if (new Decimal(prod.stockQuantity.toString()).lt(item.quantity.toString())) {
+                throw new AppError(
+                  409,
+                  'INSUFFICIENT_STOCK',
+                  `Insufficient stock for "${prod.name}" (available: ${prod.stockQuantity.toString()}, requested: ${item.quantity.toString()})`,
+                );
+              }
               await tx.product.update({
                 where: { id: prod.id },
                 data: { stockQuantity: { decrement: item.quantity } },
               });
             }
+          }
+        }
+
+        // Sync recalculated item tax splits in case business state changed after draft creation
+        for (let i = 0; i < draft.items.length; i++) {
+          const origItem = draft.items[i];
+          const calcItem = totals.items[i];
+          if (origItem && calcItem) {
+            await tx.invoiceItem.update({
+              where: { id: origItem.id },
+              data: {
+                taxableAmount: calcItem.taxableAmount,
+                cgstRate: calcItem.cgstRate,
+                cgstAmount: calcItem.cgstAmount,
+                sgstRate: calcItem.sgstRate,
+                sgstAmount: calcItem.sgstAmount,
+                igstRate: calcItem.igstRate,
+                igstAmount: calcItem.igstAmount,
+                taxAmount: calcItem.taxAmount,
+                lineTotal: calcItem.lineTotal,
+              },
+            });
           }
         }
 
@@ -749,6 +756,13 @@ invoicesRouter.post(
             'Reverse recorded payments before cancelling this invoice, or issue a Credit Note.',
           );
         }
+        if (Number(inv.creditedTotal) > 0) {
+          throw new AppError(
+            409,
+            'CREDIT_NOTES_EXIST',
+            'Invoices with issued credit notes cannot be cancelled.',
+          );
+        }
 
         for (const item of inv.items) {
           if (item.productId) {
@@ -762,6 +776,7 @@ invoicesRouter.post(
           }
         }
 
+        const oldPdfPath = inv.pdfPath;
         const updated = await tx.invoice.update({
           where: { id: inv.id },
           data: {
@@ -770,6 +785,8 @@ invoicesRouter.post(
             balanceDue: '0.00',
             cancellationReason: input.reason,
             cancelledAt: new Date(),
+            pdfPath: null,
+            pdfRevision: { increment: 1 },
           },
         });
 
@@ -786,10 +803,14 @@ invoicesRouter.post(
           metadata: { reason: input.reason },
         });
 
-        return updated;
+        return { updated, oldPdfPath };
       });
 
-      res.json({ invoice: formatInvoiceRow(cancelled) });
+      if (cancelled.oldPdfPath) {
+        await deletePrivateFile(cancelled.oldPdfPath).catch(() => {});
+      }
+
+      res.json({ invoice: formatInvoiceRow(cancelled.updated) });
     } catch (err) {
       next(err);
     }
@@ -815,7 +836,7 @@ invoicesRouter.post(
             where: { businessId, idempotencyKey },
             include: { items: true },
           });
-          if (existingCn) return existingCn;
+          if (existingCn) return { cn: existingCn, oldPdfPath: null };
         }
 
         const inv = await tx.invoice.findFirst({
@@ -874,6 +895,15 @@ invoicesRouter.post(
 
         const cnNumber = `${cnPrefix}/${inv.financialYear}/${String(seq.nextNumber - 1).padStart(4, '0')}`;
 
+        const cnIssueDate = input.issueDate ? parseOptionalDate(input.issueDate, 'issueDate')! : new Date();
+        if (cnIssueDate.getTime() < inv.issueDate.getTime()) {
+          throw new AppError(
+            400,
+            'INVALID_CREDIT_NOTE_DATE',
+            'Credit note issue date cannot be earlier than the invoice issue date',
+          );
+        }
+
         const cn = await tx.creditNote.create({
           data: {
             businessId,
@@ -881,7 +911,7 @@ invoicesRouter.post(
             creditNoteNumber: cnNumber,
             financialYear: inv.financialYear,
             reason: input.reason,
-            issueDate: input.issueDate ? new Date(input.issueDate) : new Date(),
+            issueDate: cnIssueDate,
             subtotal: calc.taxableTotal,
             cgstTotal: calc.cgstTotal,
             sgstTotal: calc.sgstTotal,
@@ -918,12 +948,15 @@ invoicesRouter.post(
           dueDate: inv.dueDate,
         });
 
+        const oldPdfPath = inv.pdfPath;
         await tx.invoice.update({
           where: { id: inv.id },
           data: {
             creditedTotal: newCreditedTotal.toFixed(2),
             balanceDue: metrics.balanceDue,
             paymentStatus: metrics.paymentStatus,
+            pdfPath: null,
+            pdfRevision: { increment: 1 },
           },
         });
 
@@ -940,143 +973,171 @@ invoicesRouter.post(
           metadata: { creditNoteNumber: cnNumber, amount: calc.grandTotal, reason: input.reason },
         });
 
-        return cn;
+        return { cn, oldPdfPath };
       });
 
-      res.status(201).json({ creditNote: result });
+      if (result.oldPdfPath) {
+        await deletePrivateFile(result.oldPdfPath).catch(() => {});
+      }
+
+      res.status(201).json({ creditNote: result.cn });
     } catch (err) {
       next(err);
     }
   },
 );
 
+export async function renderOrGetInvoicePdfBuffer(
+  invoiceId: string,
+  businessId: string,
+  templateOverride?: string,
+  hooks?: { onBeforeCache?: () => Promise<void> },
+) {
+  const invoice = await prisma.invoice.findFirst({
+    where: { id: invoiceId, businessId },
+    include: {
+      items: { orderBy: { sortOrder: 'asc' } },
+      customer: true,
+      business: { include: { settings: true } },
+    },
+  });
+  if (!invoice) throw new AppError(404, 'INVOICE_NOT_FOUND', 'Invoice not found');
+
+  const settings = invoice.business.settings!;
+  const bizSnap =
+    (invoice.businessSnapshotJson as InvoicePdfInput['businessSnapshot'] | null) ?? {
+      name: invoice.business.name,
+      legalName: invoice.business.legalName,
+      gstin: settings.gstin,
+      pan: settings.pan,
+      phone: settings.phone,
+      email: settings.email,
+      addressLine1: settings.addressLine1,
+      addressLine2: settings.addressLine2,
+      city: settings.city,
+      state: settings.state,
+      stateCode: settings.stateCode,
+      pincode: settings.pincode,
+      logoPath: settings.logoPath,
+      bankName: settings.bankName,
+      bankAccountNumber: settings.bankAccountNumber,
+      bankIfsc: settings.bankIfsc,
+      bankBranch: settings.bankBranch,
+      upiId: settings.upiId,
+    };
+
+  const custSnap =
+    (invoice.customerSnapshotJson as InvoicePdfInput['customerSnapshot'] | null) ?? {
+      name: invoice.customer.name,
+      companyName: invoice.customer.companyName,
+      phone: invoice.customer.phone,
+      email: invoice.customer.email,
+      gstin: invoice.customer.gstin,
+      state: invoice.customer.state,
+      stateCode: invoice.customer.stateCode,
+      billingAddress: invoice.customer.billingAddress,
+      shippingAddress: invoice.customer.shippingAddress,
+    };
+
+  const templateParam = String(templateOverride || '').toUpperCase();
+  const template: 'CLASSIC' | 'MODERN' | 'COMPACT' =
+    templateParam === 'MODERN' || templateParam === 'COMPACT' || templateParam === 'CLASSIC'
+      ? templateParam
+      : settings.invoiceTemplate;
+
+  const expectedRevision = invoice.pdfRevision;
+  const canUseCached = invoice.status === 'ISSUED' && invoice.pdfPath && !templateParam;
+
+  let pdfBuffer: Buffer;
+  if (canUseCached && invoice.pdfPath) {
+    try {
+      pdfBuffer = await readPrivateFile(invoice.pdfPath);
+    } catch {
+      pdfBuffer = await generateAndCache();
+    }
+  } else {
+    pdfBuffer = await generateAndCache();
+  }
+
+  async function generateAndCache() {
+    const buf = await generateInvoicePdfBuffer({
+      invoiceNumber: invoice!.invoiceNumber || `DRAFT-${invoice!.id.slice(0, 6).toUpperCase()}`,
+      status: invoice!.status,
+      paymentStatus: invoice!.paymentStatus,
+      issueDate: invoice!.issueDate,
+      dueDate: invoice!.dueDate,
+      placeOfSupplyCode: invoice!.placeOfSupplyCode,
+      placeOfSupplyName: invoice!.placeOfSupplyName,
+      isGstInvoice: invoice!.isGstInvoice,
+      taxMode: invoice!.taxMode,
+      template,
+      subtotal: invoice!.subtotal.toFixed(2),
+      discountTotal: invoice!.discountTotal.toFixed(2),
+      taxableTotal: invoice!.taxableTotal.toFixed(2),
+      cgstTotal: invoice!.cgstTotal.toFixed(2),
+      sgstTotal: invoice!.sgstTotal.toFixed(2),
+      igstTotal: invoice!.igstTotal.toFixed(2),
+      taxTotal: invoice!.taxTotal.toFixed(2),
+      roundOff: invoice!.roundOff.toFixed(2),
+      grandTotal: invoice!.grandTotal.toFixed(2),
+      creditedTotal: invoice!.creditedTotal.toFixed(2),
+      paidTotal: invoice!.paidTotal.toFixed(2),
+      balanceDue: invoice!.balanceDue.toFixed(2),
+      notes: invoice!.notes,
+      terms: invoice!.terms,
+      businessSnapshot: bizSnap,
+      customerSnapshot: custSnap,
+      items: invoice!.items.map((it) => ({
+        itemName: it.itemName,
+        itemDescription: it.itemDescription,
+        hsnSac: it.hsnSac,
+        unit: it.unit,
+        quantity: it.quantity.toString(),
+        unitPrice: it.unitPrice.toFixed(2),
+        discountAmount: it.discountAmount.toFixed(2),
+        taxRate: it.taxRate.toFixed(2),
+        taxableAmount: it.taxableAmount.toFixed(2),
+        cgstAmount: it.cgstAmount.toFixed(2),
+        sgstAmount: it.sgstAmount.toFixed(2),
+        igstAmount: it.igstAmount.toFixed(2),
+        taxAmount: it.taxAmount.toFixed(2),
+        lineTotal: it.lineTotal.toFixed(2),
+      })),
+    });
+
+    if (invoice!.status === 'ISSUED' && !templateParam) {
+      if (hooks?.onBeforeCache) {
+        await hooks.onBeforeCache();
+      }
+      const key = await savePrivateFile('pdfs', '.pdf', buf);
+      const cached = await prisma.invoice.updateMany({
+        where: {
+          id: invoice!.id,
+          status: 'ISSUED',
+          pdfRevision: expectedRevision,
+        },
+        data: { pdfPath: key },
+      });
+      if (cached.count === 0) {
+        // Concurrent payment, reversal, credit note, or cancellation bumped pdfRevision; discard stale PDF.
+        await deletePrivateFile(key).catch(() => {});
+      }
+    }
+    return buf;
+  }
+
+  return { invoice, pdfBuffer };
+}
+
 // Preview / Download Invoice PDF
 invoicesRouter.get('/:id/pdf', requirePermission(PERMISSIONS.INVOICES_READ), async (req, res, next) => {
   try {
     const businessId = req.auth!.activeBusinessId!;
-    const invoice = await prisma.invoice.findFirst({
-      where: { id: String(req.params.id), businessId },
-      include: {
-        items: { orderBy: { sortOrder: 'asc' } },
-        customer: true,
-        business: { include: { settings: true } },
-      },
-    });
-    if (!invoice) throw new AppError(404, 'INVOICE_NOT_FOUND', 'Invoice not found');
-
-    const settings = invoice.business.settings!;
-    const bizSnap =
-      (invoice.businessSnapshotJson as InvoicePdfInput['businessSnapshot'] | null) ?? {
-        name: invoice.business.name,
-        legalName: invoice.business.legalName,
-        gstin: settings.gstin,
-        pan: settings.pan,
-        phone: settings.phone,
-        email: settings.email,
-        addressLine1: settings.addressLine1,
-        addressLine2: settings.addressLine2,
-        city: settings.city,
-        state: settings.state,
-        stateCode: settings.stateCode,
-        pincode: settings.pincode,
-        logoPath: settings.logoPath,
-        bankName: settings.bankName,
-        bankAccountNumber: settings.bankAccountNumber,
-        bankIfsc: settings.bankIfsc,
-        bankBranch: settings.bankBranch,
-        upiId: settings.upiId,
-      };
-
-    const custSnap =
-      (invoice.customerSnapshotJson as InvoicePdfInput['customerSnapshot'] | null) ?? {
-        name: invoice.customer.name,
-        companyName: invoice.customer.companyName,
-        phone: invoice.customer.phone,
-        email: invoice.customer.email,
-        gstin: invoice.customer.gstin,
-        state: invoice.customer.state,
-        stateCode: invoice.customer.stateCode,
-        billingAddress: invoice.customer.billingAddress,
-        shippingAddress: invoice.customer.shippingAddress,
-      };
-
-    const templateParam = String(req.query.template || '').toUpperCase();
-    const template: 'CLASSIC' | 'MODERN' | 'COMPACT' =
-      templateParam === 'MODERN' || templateParam === 'COMPACT' || templateParam === 'CLASSIC'
-        ? templateParam
-        : settings.invoiceTemplate;
-
-    let pdfBuffer: Buffer;
-    const canUseCached =
-      invoice.status === 'ISSUED' &&
-      invoice.pdfPath &&
-      !templateParam;
-
-    if (canUseCached && invoice.pdfPath) {
-      try {
-        pdfBuffer = await readPrivateFile(invoice.pdfPath);
-      } catch {
-        pdfBuffer = await generatePdf();
-      }
-    } else {
-      pdfBuffer = await generatePdf();
-    }
-
-    async function generatePdf() {
-      const buf = await generateInvoicePdfBuffer({
-        invoiceNumber: invoice!.invoiceNumber || `DRAFT-${invoice!.id.slice(0, 6).toUpperCase()}`,
-        status: invoice!.status,
-        paymentStatus: invoice!.paymentStatus,
-        issueDate: invoice!.issueDate,
-        dueDate: invoice!.dueDate,
-        placeOfSupplyCode: invoice!.placeOfSupplyCode,
-        placeOfSupplyName: invoice!.placeOfSupplyName,
-        isGstInvoice: invoice!.isGstInvoice,
-        taxMode: invoice!.taxMode,
-        template,
-        subtotal: invoice!.subtotal.toFixed(2),
-        discountTotal: invoice!.discountTotal.toFixed(2),
-        taxableTotal: invoice!.taxableTotal.toFixed(2),
-        cgstTotal: invoice!.cgstTotal.toFixed(2),
-        sgstTotal: invoice!.sgstTotal.toFixed(2),
-        igstTotal: invoice!.igstTotal.toFixed(2),
-        taxTotal: invoice!.taxTotal.toFixed(2),
-        roundOff: invoice!.roundOff.toFixed(2),
-        grandTotal: invoice!.grandTotal.toFixed(2),
-        creditedTotal: invoice!.creditedTotal.toFixed(2),
-        paidTotal: invoice!.paidTotal.toFixed(2),
-        balanceDue: invoice!.balanceDue.toFixed(2),
-        notes: invoice!.notes,
-        terms: invoice!.terms,
-        businessSnapshot: bizSnap,
-        customerSnapshot: custSnap,
-        items: invoice!.items.map((it) => ({
-          itemName: it.itemName,
-          itemDescription: it.itemDescription,
-          hsnSac: it.hsnSac,
-          unit: it.unit,
-          quantity: it.quantity.toString(),
-          unitPrice: it.unitPrice.toFixed(2),
-          discountAmount: it.discountAmount.toFixed(2),
-          taxRate: it.taxRate.toFixed(2),
-          taxableAmount: it.taxableAmount.toFixed(2),
-          cgstAmount: it.cgstAmount.toFixed(2),
-          sgstAmount: it.sgstAmount.toFixed(2),
-          igstAmount: it.igstAmount.toFixed(2),
-          taxAmount: it.taxAmount.toFixed(2),
-          lineTotal: it.lineTotal.toFixed(2),
-        })),
-      });
-
-      if (invoice!.status === 'ISSUED' && !templateParam) {
-        const key = await savePrivateFile('pdfs', '.pdf', buf);
-        await prisma.invoice.update({
-          where: { id: invoice!.id },
-          data: { pdfPath: key },
-        });
-      }
-      return buf;
-    }
+    const { invoice, pdfBuffer } = await renderOrGetInvoicePdfBuffer(
+      String(req.params.id),
+      businessId,
+      req.query.template ? String(req.query.template) : undefined,
+    );
 
     const safeFileNum = (invoice.invoiceNumber || 'draft').replace(/[^a-zA-Z0-9-_]/g, '_');
     const disposition = req.query.download === '1' ? 'attachment' : 'inline';

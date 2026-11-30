@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { LoadingPanel, Modal, Money, StatusBadge } from '../../components/ui';
+import { LoadingPanel, Modal, Money, PageEnter, StatusBadge } from '../../components/ui';
 import {
   InvoicePreviewDocument,
   type InvoicePreviewData,
@@ -65,12 +65,15 @@ export function InvoiceDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { auth } = useAuth();
+  const canMutate = auth?.activeBusiness?.roleCode !== 'VIEWER';
 
   const [payModal, setPayModal] = useState(false);
   const [reverseTarget, setReverseTarget] = useState<{ id: string; max: number } | null>(null);
   const [cancelModal, setCancelModal] = useState(false);
   const [creditModal, setCreditModal] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [shareModal, setShareModal] = useState(false);
+  const [actionIdemKey, setActionIdemKey] = useState('');
   const [actionError, setActionError] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
 
@@ -104,8 +107,8 @@ export function InvoiceDetailPage() {
   };
 
   const issueMutation = useMutation({
-    mutationFn: () =>
-      api.post(`/invoices/${id}/issue`, {}, { 'Idempotency-Key': crypto.randomUUID() }),
+    mutationFn: (idemKey: string) =>
+      api.post(`/invoices/${id}/issue`, {}, { 'Idempotency-Key': idemKey }),
     onSuccess: refresh,
     onError: (err) => setActionError(err instanceof Error ? err.message : 'Issue failed'),
   });
@@ -116,10 +119,14 @@ export function InvoiceDetailPage() {
       qc.invalidateQueries({ queryKey: ['invoices'] });
       navigate('/app/invoices');
     },
+    onError: (err) => {
+      setDeleteConfirm(false);
+      setActionError(err instanceof Error ? err.message : 'Delete failed');
+    },
   });
 
   const paymentMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (idemKey: string) =>
       api.post('/payments', {
         invoiceId: id,
         amount: Number(payForm.amount),
@@ -127,7 +134,7 @@ export function InvoiceDetailPage() {
         method: payForm.method,
         referenceNumber: payForm.referenceNumber || null,
         notes: payForm.notes || null,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: idemKey,
       }),
     onSuccess: () => {
       setPayModal(false);
@@ -137,11 +144,11 @@ export function InvoiceDetailPage() {
   });
 
   const reverseMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (idemKey: string) =>
       api.post(`/payments/${reverseTarget!.id}/reverse`, {
         amount: Number(revForm.amount),
         reason: revForm.reason,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: idemKey,
       }),
     onSuccess: () => {
       setReverseTarget(null);
@@ -160,7 +167,7 @@ export function InvoiceDetailPage() {
   });
 
   const creditMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (idemKey: string) =>
       api.post(`/invoices/${id}/credit-note`, {
         reason: creditForm.reason,
         items: [
@@ -171,7 +178,7 @@ export function InvoiceDetailPage() {
             taxRate: Number(creditForm.taxRate),
           },
         ],
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: idemKey,
       }),
     onSuccess: () => {
       setCreditModal(false);
@@ -193,20 +200,21 @@ export function InvoiceDetailPage() {
   ).toLocaleDateString('en-IN')}`;
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       {/* Top Action Bar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => navigate('/app/invoices')}
-            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
+            aria-label="Back to invoices"
+            className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50"
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+              <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
                 {inv.invoiceNumber || 'Draft Invoice'}
               </h1>
               <StatusBadge status={inv.status} />
@@ -220,18 +228,22 @@ export function InvoiceDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {inv.status === 'DRAFT' && (
+          {canMutate && inv.status === 'DRAFT' && (
             <>
               <Link
                 to={`/app/invoices/${inv.id}/edit`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33]"
               >
                 <Edit3 className="h-3.5 w-3.5" /> Edit Draft
               </Link>
               <button
                 type="button"
-                onClick={() => deleteDraftMutation.mutate()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                disabled={deleteDraftMutation.isPending}
+                onClick={() => {
+                  setActionError('');
+                  setDeleteConfirm(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Delete
               </button>
@@ -239,10 +251,10 @@ export function InvoiceDetailPage() {
                 type="button"
                 onClick={() => {
                   setActionError('');
-                  issueMutation.mutate();
+                  issueMutation.mutate(crypto.randomUUID());
                 }}
                 disabled={issueMutation.isPending}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#e5581c]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#e5581c] disabled:opacity-50"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {issueMutation.isPending ? 'Issuing...' : 'Issue Invoice'}
@@ -250,15 +262,16 @@ export function InvoiceDetailPage() {
             </>
           )}
 
-          {inv.status === 'ISSUED' && Number(inv.balanceDue) > 0 && (
+          {canMutate && inv.status === 'ISSUED' && Number(inv.balanceDue) > 0 && (
             <button
               type="button"
               onClick={() => {
                 setActionError('');
+                setActionIdemKey(crypto.randomUUID());
                 setPayForm((f) => ({ ...f, amount: inv.balanceDue }));
                 setPayModal(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#e5581c]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#e5581c]"
             >
               <CreditCard className="h-3.5 w-3.5" /> Record Payment
             </button>
@@ -266,31 +279,32 @@ export function InvoiceDetailPage() {
 
           <a
             href={`/api/v1/invoices/${inv.id}/pdf?download=1`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D1A33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#16274a]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1A33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#16274a]"
           >
             <Download className="h-3.5 w-3.5 text-[#8FB4E3]" /> Download PDF
           </a>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33]"
           >
             <Printer className="h-3.5 w-3.5" /> Print
           </button>
           <button
             type="button"
             onClick={() => setShareModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33]"
           >
             <Share2 className="h-3.5 w-3.5 text-[#FF6A2B]" /> Share
           </button>
 
-          {inv.status === 'ISSUED' && (
+          {canMutate && inv.status === 'ISSUED' && (
             <>
               <button
                 type="button"
                 onClick={() => {
                   setActionError('');
+                  setActionIdemKey(crypto.randomUUID());
                   const first = inv.items[0];
                   setCreditForm({
                     reason: '',
@@ -301,7 +315,7 @@ export function InvoiceDetailPage() {
                   });
                   setCreditModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
               >
                 <FileMinus2 className="h-3.5 w-3.5" /> Credit Note
               </button>
@@ -312,7 +326,7 @@ export function InvoiceDetailPage() {
                     setActionError('');
                     setCancelModal(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                 >
                   <Ban className="h-3.5 w-3.5" /> Cancel
                 </button>
@@ -384,11 +398,12 @@ export function InvoiceDetailPage() {
                           Receipt PDF
                         </a>
                       )}
-                      {net > 0 && (
+                      {canMutate && net > 0 && (
                         <button
                           type="button"
                           onClick={() => {
                             setActionError('');
+                            setActionIdemKey(crypto.randomUUID());
                             setRevForm({ amount: net.toFixed(2), reason: '' });
                             setReverseTarget({ id: p.id, max: net });
                           }}
@@ -458,7 +473,7 @@ export function InvoiceDetailPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            paymentMutation.mutate();
+            paymentMutation.mutate(actionIdemKey || crypto.randomUUID());
           }}
           className="space-y-3.5"
         >
@@ -545,7 +560,7 @@ export function InvoiceDetailPage() {
             <button
               type="submit"
               disabled={paymentMutation.isPending}
-              className="rounded-xl bg-[#FF6A2B] px-5 py-2 text-sm font-semibold text-white"
+              className="rounded-lg bg-[#FF6A2B] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
               {paymentMutation.isPending ? 'Recording...' : 'Record & Generate Receipt'}
             </button>
@@ -563,7 +578,7 @@ export function InvoiceDetailPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            reverseMutation.mutate();
+            reverseMutation.mutate(actionIdemKey || crypto.randomUUID());
           }}
           className="space-y-3"
         >
@@ -615,9 +630,10 @@ export function InvoiceDetailPage() {
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white"
+              disabled={reverseMutation.isPending}
+              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              Confirm Reversal
+              {reverseMutation.isPending ? 'Reversing...' : 'Confirm Reversal'}
             </button>
           </div>
         </form>
@@ -633,7 +649,7 @@ export function InvoiceDetailPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            creditMutation.mutate();
+            creditMutation.mutate(actionIdemKey || crypto.randomUUID());
           }}
           className="space-y-3"
         >
@@ -722,9 +738,10 @@ export function InvoiceDetailPage() {
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#0D1A33] px-4 py-2 text-sm font-semibold text-white"
+              disabled={creditMutation.isPending}
+              className="rounded-lg bg-[#0D1A33] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              Issue Credit Note
+              {creditMutation.isPending ? 'Issuing...' : 'Issue Credit Note'}
             </button>
           </div>
         </form>
@@ -764,9 +781,10 @@ export function InvoiceDetailPage() {
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white"
+              disabled={cancelMutation.isPending}
+              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              Confirm Cancel
+              {cancelMutation.isPending ? 'Cancelling...' : 'Confirm Cancel'}
             </button>
           </div>
         </form>
@@ -828,6 +846,37 @@ export function InvoiceDetailPage() {
           {copiedMsg && <p className="text-center font-semibold text-emerald-700">{copiedMsg}</p>}
         </div>
       </Modal>
-    </div>
+
+      {/* Delete Draft Confirmation Modal */}
+      <Modal
+        open={deleteConfirm}
+        onClose={() => setDeleteConfirm(false)}
+        title="Delete Draft Invoice"
+        subtitle="This permanently removes the draft invoice. Issued invoices cannot be deleted."
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Are you sure you want to delete this draft invoice? This action cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleteConfirm(false)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+            >
+              Keep Draft
+            </button>
+            <button
+              type="button"
+              disabled={deleteDraftMutation.isPending}
+              onClick={() => deleteDraftMutation.mutate()}
+              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              {deleteDraftMutation.isPending ? 'Deleting...' : 'Delete Draft'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </PageEnter>
   );
 }

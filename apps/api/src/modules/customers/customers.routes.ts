@@ -8,6 +8,7 @@ import {
 } from '@viora/shared';
 import { prisma } from '../../lib/prisma.js';
 import { recordAuditEvent } from '../../lib/audit.js';
+import { parsePagination } from '../../lib/query.js';
 import {
   authenticateSession,
   requireActiveBusiness,
@@ -25,8 +26,7 @@ customersRouter.get('/', requirePermission(PERMISSIONS.CUSTOMERS_READ), async (r
     const businessId = req.auth!.activeBusinessId!;
     const q = String(req.query.q ?? '').trim();
     const archivedParam = String(req.query.archived ?? 'false');
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize ?? 20)));
+    const { page, pageSize } = parsePagination(req.query, 20);
 
     const where = {
       businessId,

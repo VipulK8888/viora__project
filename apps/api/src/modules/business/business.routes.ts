@@ -11,16 +11,17 @@ import {
   privacyRequestSchema,
   staffInviteSchema,
 } from '@viora/shared';
-import { env } from '../../config/env.js';
+import { env, shouldExposeOutboxPreviewToken } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { ensureBaseRolesAndSettings } from '../../lib/bootstrap.js';
 import { recordAuditEvent } from '../../lib/audit.js';
 import { randomToken, sha256 } from '../../lib/crypto.js';
 import { enqueueOutboxJob, processPendingOutboxJobs } from '../../lib/outbox.js';
-import { readPrivateFile, savePrivateFile } from '../../lib/storage.js';
+import { deletePrivateFile, readPrivateFile, savePrivateFile } from '../../lib/storage.js';
 import {
   authenticateSession,
   requireActiveBusiness,
+  requireMfaVerified,
   requirePermission,
   verifyCsrf,
 } from '../../middleware/auth.js';
@@ -42,7 +43,7 @@ const logoUpload = multer({
 });
 
 // Onboarding: Create first or additional business workspace
-businessRouter.post('/onboarding', authenticateSession, verifyCsrf, async (req, res, next) => {
+businessRouter.post('/onboarding', authenticateSession, verifyCsrf, requireMfaVerified, async (req, res, next) => {
   try {
     await ensureBaseRolesAndSettings();
     const input = onboardingBusinessSchema.parse(req.body);
@@ -242,6 +243,37 @@ businessRouter.put(
   },
 );
 
+function detectImageExtension(buffer: Buffer, mimetype: string): '.png' | '.jpg' | '.webp' | null {
+  if (
+    mimetype === 'image/png' &&
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return '.png';
+  }
+  if (
+    mimetype === 'image/jpeg' &&
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return '.jpg';
+  }
+  if (
+    mimetype === 'image/webp' &&
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return '.webp';
+  }
+  return null;
+}
+
 businessRouter.post(
   '/settings/logo',
   authenticateSession,
@@ -252,11 +284,19 @@ businessRouter.post(
   async (req, res, next) => {
     try {
       if (!req.file) {
-        throw new AppError(400, 'NO_FILE', 'Please select a PNG or JPEG image');
+        throw new AppError(400, 'NO_FILE', 'Please select a PNG, JPEG, or WebP image');
       }
-      const ext = path.extname(req.file.originalname) || '.png';
-      const storageKey = await savePrivateFile('logos', ext, req.file.buffer);
+      const ext = detectImageExtension(req.file.buffer, req.file.mimetype);
+      if (!ext) {
+        throw new AppError(400, 'INVALID_FILE_TYPE', 'File signature does not match PNG, JPEG, or WebP');
+      }
+      const storageKey = await savePrivateFile('logos', ext, req.file.buffer, req.file.mimetype);
       const businessId = req.auth!.activeBusinessId!;
+
+      const prevSettings = await prisma.businessSettings.findUnique({
+        where: { businessId },
+        select: { logoPath: true },
+      });
 
       await prisma.$transaction(async (tx) => {
         await tx.businessSettings.update({
@@ -274,6 +314,10 @@ businessRouter.post(
           requestId: req.requestId,
         });
       });
+
+      if (prevSettings?.logoPath && prevSettings.logoPath !== storageKey) {
+        await deletePrivateFile(prevSettings.logoPath);
+      }
 
       res.json({ message: 'Logo uploaded', logoPath: storageKey });
     } catch (err) {
@@ -360,8 +404,26 @@ businessRouter.post(
         throw new AppError(400, 'INVALID_ROLE', 'Invalid staff role');
       }
 
+      const existingMember = await prisma.businessMembership.findFirst({
+        where: { businessId, status: 'ACTIVE', user: { email: input.email } },
+      });
+      if (existingMember) {
+        throw new AppError(409, 'ALREADY_MEMBER', 'This user is already an active member of this workspace');
+      }
+
       const rawToken = randomToken(24);
       const invitation = await prisma.$transaction(async (tx) => {
+        await tx.invitation.updateMany({
+          where: {
+            businessId,
+            email: input.email,
+            targetType: 'BUSINESS_STAFF',
+            acceptedAt: null,
+            revokedAt: null,
+          },
+          data: { revokedAt: new Date() },
+        });
+
         const created = await tx.invitation.create({
           data: {
             email: input.email,
@@ -399,7 +461,7 @@ businessRouter.post(
       await processPendingOutboxJobs(5);
       res.status(201).json({
         invitation,
-        ...(env.NODE_ENV !== 'production' ? { devInviteToken: rawToken } : {}),
+        ...(shouldExposeOutboxPreviewToken() ? { devInviteToken: rawToken } : {}),
       });
     } catch (err) {
       next(err);
@@ -478,7 +540,7 @@ businessRouter.patch(
 );
 
 // Notifications & Announcements
-businessRouter.get('/notifications', authenticateSession, async (req, res, next) => {
+businessRouter.get('/notifications', authenticateSession, requireMfaVerified, async (req, res, next) => {
   try {
     const notifications = await prisma.notification.findMany({
       where: { userId: req.auth!.userId },
@@ -491,7 +553,7 @@ businessRouter.get('/notifications', authenticateSession, async (req, res, next)
   }
 });
 
-businessRouter.post('/notifications/:id/read', authenticateSession, verifyCsrf, async (req, res, next) => {
+businessRouter.post('/notifications/:id/read', authenticateSession, verifyCsrf, requireMfaVerified, async (req, res, next) => {
   try {
     await prisma.notification.updateMany({
       where: { id: String(req.params.id), userId: req.auth!.userId },
@@ -503,7 +565,7 @@ businessRouter.post('/notifications/:id/read', authenticateSession, verifyCsrf, 
   }
 });
 
-businessRouter.post('/notifications/read-all', authenticateSession, verifyCsrf, async (req, res, next) => {
+businessRouter.post('/notifications/read-all', authenticateSession, verifyCsrf, requireMfaVerified, async (req, res, next) => {
   try {
     await prisma.notification.updateMany({
       where: { userId: req.auth!.userId, readAt: null },
@@ -515,7 +577,7 @@ businessRouter.post('/notifications/read-all', authenticateSession, verifyCsrf, 
   }
 });
 
-businessRouter.get('/announcements', authenticateSession, async (req, res, next) => {
+businessRouter.get('/announcements', authenticateSession, requireMfaVerified, async (req, res, next) => {
   try {
     const now = new Date();
     const announcements = await prisma.announcement.findMany({

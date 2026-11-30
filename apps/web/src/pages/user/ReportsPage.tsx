@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FileBarChart2, FileSpreadsheet } from 'lucide-react';
 import { api } from '../../lib/api';
-import { LoadingPanel, Money, StatCard } from '../../components/ui';
+import { LoadingPanel, Money, PageEnter, StatCard } from '../../components/ui';
 
 interface SalesReportResponse {
   totals: {
@@ -66,10 +66,10 @@ export function ReportsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
             Sales & GST Reports
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
@@ -80,13 +80,13 @@ export function ReportsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={`/api/v1/reports/sales/export.csv?from=${from}&to=${to}`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33] hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33] hover:bg-slate-50"
           >
             <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Export CSV
           </a>
           <a
             href={`/api/v1/reports/sales/export.pdf?from=${from}&to=${to}`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D1A33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#16274a]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1A33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#16274a]"
           >
             <Download className="h-4 w-4 text-[#FF6A2B]" /> Export PDF
           </a>
@@ -307,6 +307,6 @@ export function ReportsPage() {
           </div>
         </>
       )}
-    </div>
+    </PageEnter>
   );
 }

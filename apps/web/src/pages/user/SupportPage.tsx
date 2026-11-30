@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { HelpCircle, Paperclip, Plus, Send } from 'lucide-react';
 import { api } from '../../lib/api';
-import { EmptyState, LoadingPanel, Modal, StatusBadge } from '../../components/ui';
+import { EmptyState, LoadingPanel, Modal, PageEnter, StatusBadge } from '../../components/ui';
 
 export function SupportPage() {
   const qc = useQueryClient();
@@ -70,10 +70,12 @@ export function SupportPage() {
   const replyMutation = useMutation({
     mutationFn: () => api.post(`/tickets/${activeTicketId}/messages`, { body: replyBody }),
     onSuccess: () => {
+      setError('');
       setReplyBody('');
       qc.invalidateQueries({ queryKey: ['ticket-detail', activeTicketId] });
       qc.invalidateQueries({ queryKey: ['tickets'] });
     },
+    onError: (err) => setError(err instanceof Error ? err.message : 'Failed to send reply'),
   });
 
   const uploadAttachment = async (file: File) => {
@@ -85,10 +87,10 @@ export function SupportPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <PageEnter className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
             Support & Helpdesk
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
@@ -101,7 +103,7 @@ export function SupportPage() {
             setError('');
             setCreateOpen(true);
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#FF6A2B] px-4 py-2.5 text-sm font-semibold text-white"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white"
         >
           <Plus className="h-4 w-4" /> Raise Ticket
         </button>
@@ -313,16 +315,18 @@ export function SupportPage() {
               </label>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 rounded-xl bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white"
+                disabled={replyMutation.isPending}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
-                <Send className="h-4 w-4" /> Send
+                <Send className="h-4 w-4" /> {replyMutation.isPending ? 'Sending...' : 'Send'}
               </button>
             </form>
+            {error && <p className="text-xs text-rose-600">{error}</p>}
           </div>
         ) : (
           <LoadingPanel label="Loading conversation..." />
         )}
       </Modal>
-    </div>
+    </PageEnter>
   );
 }

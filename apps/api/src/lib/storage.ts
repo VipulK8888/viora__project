@@ -8,11 +8,12 @@ const ROOT_STORAGE_DIR = path.resolve(process.cwd(), env.STORAGE_LOCAL_DIR);
 
 export function resolveSafeStoragePath(storageKey: string): string {
   const normalized = storageKey.replace(/\\/g, '/').replace(/^\/+/, '');
-  if (normalized.includes('..')) {
+  if (!normalized || normalized.includes('..')) {
     throw new Error('Invalid storage key');
   }
   const target = path.resolve(ROOT_STORAGE_DIR, normalized);
-  if (!target.startsWith(ROOT_STORAGE_DIR)) {
+  const rel = path.relative(ROOT_STORAGE_DIR, target);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new Error('Storage path traversal blocked');
   }
   return target;

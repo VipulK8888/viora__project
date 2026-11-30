@@ -66,7 +66,7 @@ npm run dev
 ```
 - **Web App:** `http://localhost:5173`
 - **REST API:** `http://localhost:4000/api/v1/health`
-- **Swagger / OpenAPI Docs:** `http://localhost:4000/api/v1/docs`
+- **Swagger / OpenAPI Docs (non-production only):** `http://localhost:4000/api/v1/docs`
 
 ---
 

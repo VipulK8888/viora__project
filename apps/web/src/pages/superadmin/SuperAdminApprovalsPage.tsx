@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ShieldAlert, X } from 'lucide-react';
 import { api } from '../../lib/api';
-import { LoadingPanel, Modal, StatusBadge } from '../../components/ui';
+import { LoadingPanel, Modal, PageEnter, StatusBadge } from '../../components/ui';
 
 export function SuperAdminApprovalsPage() {
   const qc = useQueryClient();
@@ -15,6 +15,7 @@ export function SuperAdminApprovalsPage() {
   const [privacyTarget, setPrivacyTarget] = useState<{ id: string; type: string } | null>(null);
   const [privacyStatus, setPrivacyStatus] = useState<'COMPLETED' | 'REJECTED'>('COMPLETED');
   const [privacyNote, setPrivacyNote] = useState('');
+  const [errNotice, setErrNotice] = useState('');
 
   const { data: reqData, isLoading } = useQuery({
     queryKey: ['superadmin-access-requests'],
@@ -58,16 +59,22 @@ export function SuperAdminApprovalsPage() {
         decisionNote,
       }),
     onSuccess: () => {
+      setErrNotice('');
       setDecisionTarget(null);
       setDecisionNote('');
       qc.invalidateQueries({ queryKey: ['superadmin-access-requests'] });
       qc.invalidateQueries({ queryKey: ['superadmin-dashboard'] });
     },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Decision failed'),
   });
 
   const revokeMutation = useMutation({
     mutationFn: (id: string) => api.post(`/superadmin/access-requests/${id}/revoke`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['superadmin-access-requests'] }),
+    onSuccess: () => {
+      setErrNotice('');
+      qc.invalidateQueries({ queryKey: ['superadmin-access-requests'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Revoke failed'),
   });
 
   const processPrivacyMutation = useMutation({
@@ -77,24 +84,31 @@ export function SuperAdminApprovalsPage() {
         resolutionNote: privacyNote,
       }),
     onSuccess: () => {
+      setErrNotice('');
       setPrivacyTarget(null);
       setPrivacyNote('');
       qc.invalidateQueries({ queryKey: ['superadmin-privacy-requests'] });
     },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Privacy processing failed'),
   });
 
   if (isLoading) return <LoadingPanel label="Loading governance requests..." />;
 
   return (
-    <div className="space-y-6">
+    <PageEnter className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
           Governance Approvals & Privacy Queue
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
           Approve or reject suspension requests, time-limited support access, and GDPR/DPDP export requests
         </p>
       </div>
+      {errNotice && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+          {errNotice}
+        </div>
+      )}
 
       {/* Access / Suspension Queue */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
@@ -313,13 +327,14 @@ export function SuperAdminApprovalsPage() {
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-[#0D1A33] px-4 py-2 text-sm font-semibold text-white"
+              disabled={processPrivacyMutation.isPending}
+              className="rounded-lg bg-[#0D1A33] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              Confirm
+              {processPrivacyMutation.isPending ? 'Saving...' : 'Confirm'}
             </button>
           </div>
         </form>
       </Modal>
-    </div>
+    </PageEnter>
   );
 }

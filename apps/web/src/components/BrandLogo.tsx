@@ -6,9 +6,9 @@ export function BrandLogo({
   subtitle?: string;
 }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0D1A33] via-[#162B52] to-[#0D1A33] shadow-sm ring-1 ring-[#8FB4E3]/40">
-        <svg viewBox="0 0 32 32" className="h-5 w-5" fill="none" aria-hidden="true">
+    <div className="flex items-center gap-3">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0D1A33] border border-white/10 shadow-xs">
+        <svg viewBox="0 0 32 32" className="h-4.5 w-4.5" fill="none" aria-hidden="true">
           <path
             d="M7 8.5L15.5 23.5L20 15.5"
             stroke="#8FB4E3"
@@ -27,13 +27,13 @@ export function BrandLogo({
       </div>
       <div className="leading-tight">
         <div
-          className={`font-display text-base font-extrabold tracking-tight ${
+          className={`font-display text-sm font-semibold tracking-tight ${
             dark ? 'text-white' : 'text-[#0D1A33]'
           }`}
         >
           Viora <span className="text-[#FF6A2B]">Bills</span>
         </div>
-        <div className={`text-[10px] font-semibold uppercase tracking-widest ${dark ? 'text-[#8FB4E3]' : 'text-slate-500'}`}>
+        <div className={`text-xs ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
           {subtitle}
         </div>
       </div>

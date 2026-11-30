@@ -11,9 +11,8 @@ export async function ensureBaseRolesAndSettings(): Promise<void> {
   if (!bootstrapPromise) {
     bootstrapPromise = (async () => {
       const roleCount = await prisma.role.count();
-      if (roleCount >= 7) return;
-
-      const permissionEntries = Object.values(PERMISSIONS).map((code) => ({
+      if (roleCount < 7) {
+        const permissionEntries = Object.values(PERMISSIONS).map((code) => ({
         code,
         module: code.split(':')[0] || 'core',
         description: `Permission: ${code}`,
@@ -58,6 +57,7 @@ export async function ensureBaseRolesAndSettings(): Promise<void> {
         if (links.length) {
           await prisma.rolePermission.createMany({ data: links, skipDuplicates: true });
         }
+      }
       }
 
       await prisma.platformSetting.upsert({
