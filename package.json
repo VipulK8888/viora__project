@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "concurrently -n API,WEB -c cyan,yellow \"npm run dev --workspace=@viora/api\" \"npm run dev --workspace=@viora/web\"",
     "build": "npm run build --workspace=@viora/shared && npm run build --workspace=@viora/api && npm run build --workspace=@viora/web",
+    "vercel-build": "npm run build --workspace=@viora/shared && npm run db:generate && npm run build --workspace=@viora/api && npm run build --workspace=@viora/web && node scripts/vercel-db-sync.mjs",
     "typecheck": "npm run build --workspace=@viora/shared && npm run typecheck --workspace=@viora/api && npm run typecheck --workspace=@viora/web",
     "lint": "npm run build --workspace=@viora/shared && npm run lint --workspace=@viora/api && npm run lint --workspace=@viora/web",
     "test": "npm run build --workspace=@viora/shared && npm run test --workspace=@viora/shared && npm run test --workspace=@viora/api",

@@ -13,6 +13,7 @@ import {
 } from '@viora/shared';
 import { env } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
+import { ensureBaseRolesAndSettings } from '../../lib/bootstrap.js';
 import { recordAuditEvent } from '../../lib/audit.js';
 import { randomToken, sha256 } from '../../lib/crypto.js';
 import { enqueueOutboxJob, processPendingOutboxJobs } from '../../lib/outbox.js';
@@ -43,6 +44,7 @@ const logoUpload = multer({
 // Onboarding: Create first or additional business workspace
 businessRouter.post('/onboarding', authenticateSession, verifyCsrf, async (req, res, next) => {
   try {
+    await ensureBaseRolesAndSettings();
     const input = onboardingBusinessSchema.parse(req.body);
     const state = getStateByCode(input.stateCode);
     if (!state) {

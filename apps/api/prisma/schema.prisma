@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -892,4 +893,13 @@ model OutboxJob {
 
   @@index([status, scheduledAt])
   @@map("outbox_jobs")
+}
+
+model StoredFile {
+  storageKey String   @id @map("storage_key")
+  mimeType   String?  @map("mime_type")
+  data       Bytes
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("stored_files")
 }

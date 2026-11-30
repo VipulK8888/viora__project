@@ -99,6 +99,7 @@ npm run build
 
 ## Documentation Index
 
+- [Vercel Cloud Deployment Guide](docs/VERCEL_DEPLOYMENT.md)
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Database Schema & ERD](docs/DATABASE_SCHEMA.md)
 - [REST API Contract](docs/API_CONTRACT.md)

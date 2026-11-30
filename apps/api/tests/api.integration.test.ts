@@ -11,6 +11,7 @@ const app = createApp();
 async function resetAndSeedTestDb() {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      stored_files,
       outbox_jobs,
       audit_events,
       notifications,

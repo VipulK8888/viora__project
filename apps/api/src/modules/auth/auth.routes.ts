@@ -7,6 +7,7 @@ import {
 } from '@viora/shared';
 import { env } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
+import { ensureBaseRolesAndSettings } from '../../lib/bootstrap.js';
 import {
   decryptSecret,
   encryptSecret,
@@ -83,12 +84,13 @@ async function createUserSession(params: {
 // Public config for UI (no secrets)
 authRouter.get('/public-config', async (_req, res, next) => {
   try {
+    await ensureBaseRolesAndSettings();
     const flagsSetting = await prisma.platformSetting.findUnique({
       where: { key: 'feature_flags' },
     });
     const flags = (flagsSetting?.valueJson as Record<string, unknown> | undefined) ?? {};
     res.json({
-      enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL && env.NODE_ENV !== 'production',
+      enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
       enablePublicRegistration: flags.enablePublicRegistration !== false,
       maintenanceMode: flags.maintenanceMode === true,
     });
@@ -157,12 +159,13 @@ authRouter.post('/register', authLimiter, async (req, res, next) => {
 
     await processPendingOutboxJobs(5);
 
+    const exposeOutboxPreviewToken =
+      env.MAIL_DRIVER === 'outbox' && (env.NODE_ENV !== 'production' || env.ENABLE_DEMO_QUICKFILL);
+
     res.status(201).json({
       message: 'Account created. Please verify your email address to continue.',
       email: user.email,
-      ...(env.NODE_ENV !== 'production' && env.MAIL_DRIVER === 'outbox'
-        ? { devVerifyToken: verifyToken }
-        : {}),
+      ...(exposeOutboxPreviewToken ? { devVerifyToken: verifyToken } : {}),
     });
   } catch (err) {
     next(err);

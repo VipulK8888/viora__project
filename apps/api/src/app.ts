@@ -39,6 +39,13 @@ export function createApp() {
           return;
         }
         if (
+          process.env.VERCEL === '1' &&
+          /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)
+        ) {
+          cb(null, true);
+          return;
+        }
+        if (
           env.NODE_ENV === 'development' &&
           /^http:\/\/(localhost|127\.0\.0\.1):51\d{2}$/.test(origin)
         ) {
