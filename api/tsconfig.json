@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["./index.ts"],
+  "exclude": ["../apps/web", "../apps/api/tests", "../node_modules"]
+}

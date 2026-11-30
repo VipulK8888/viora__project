@@ -38,6 +38,11 @@ export interface BusinessSettingsData {
 
 export interface AuthMeResponse {
   authenticated: boolean;
+  publicConfig?: {
+    enableDemoQuickfill: boolean;
+    enablePublicRegistration: boolean;
+    maintenanceMode: boolean;
+  };
   csrfToken?: string;
   mfaRequired?: boolean;
   mfaSetupRequired?: boolean;

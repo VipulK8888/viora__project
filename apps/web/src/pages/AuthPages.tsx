@@ -75,7 +75,7 @@ function AuthShell({
 }
 
 export function LoginPage() {
-  const { refetchAuth } = useAuth();
+  const { auth, refetchAuth } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -84,13 +84,16 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { data: pubConfig } = useQuery({
+  const { data: fetchedConfig } = useQuery({
     queryKey: ['public-config'],
     queryFn: () =>
       api.get<{ enableDemoQuickfill: boolean; enablePublicRegistration: boolean }>(
         '/auth/public-config',
       ),
+    enabled: !auth?.publicConfig,
+    staleTime: 300_000,
   });
+  const pubConfig = auth?.publicConfig ?? fetchedConfig;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -671,10 +674,13 @@ export function MfaGatePage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { data: pubConfig } = useQuery({
+  const { data: fetchedConfig } = useQuery({
     queryKey: ['public-config'],
     queryFn: () => api.get<{ enableDemoQuickfill: boolean }>('/auth/public-config'),
+    enabled: !auth?.publicConfig,
+    staleTime: 300_000,
   });
+  const pubConfig = auth?.publicConfig ?? fetchedConfig;
 
   useEffect(() => {
     if (auth?.mfaSetupRequired && !setupData) {

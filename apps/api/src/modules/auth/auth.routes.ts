@@ -82,13 +82,25 @@ async function createUserSession(params: {
 }
 
 // Public config for UI (no secrets)
+let cachedFlags: { value: Record<string, unknown>; expiresAt: number } | null = null;
+
+async function getCachedFeatureFlags(): Promise<Record<string, unknown>> {
+  const now = Date.now();
+  if (cachedFlags && cachedFlags.expiresAt > now) {
+    return cachedFlags.value;
+  }
+  await ensureBaseRolesAndSettings();
+  const flagsSetting = await prisma.platformSetting.findUnique({
+    where: { key: 'feature_flags' },
+  });
+  const value = (flagsSetting?.valueJson as Record<string, unknown> | undefined) ?? {};
+  cachedFlags = { value, expiresAt: now + 30_000 };
+  return value;
+}
+
 authRouter.get('/public-config', async (_req, res, next) => {
   try {
-    await ensureBaseRolesAndSettings();
-    const flagsSetting = await prisma.platformSetting.findUnique({
-      where: { key: 'feature_flags' },
-    });
-    const flags = (flagsSetting?.valueJson as Record<string, unknown> | undefined) ?? {};
+    const flags = await getCachedFeatureFlags();
     res.json({
       enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
       enablePublicRegistration: flags.enablePublicRegistration !== false,
@@ -717,7 +729,15 @@ authRouter.get('/me', async (req, res, next) => {
   try {
     const rawCookie = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
     if (!rawCookie) {
-      res.json({ authenticated: false });
+      const flags = await getCachedFeatureFlags();
+      res.json({
+        authenticated: false,
+        publicConfig: {
+          enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
+          enablePublicRegistration: flags.enablePublicRegistration !== false,
+          maintenanceMode: flags.maintenanceMode === true,
+        },
+      });
       return;
     }
 
@@ -736,7 +756,15 @@ authRouter.get('/me', async (req, res, next) => {
     });
 
     if (!session || session.revokedAt || session.expiresAt < new Date()) {
-      res.json({ authenticated: false });
+      const flags = await getCachedFeatureFlags();
+      res.json({
+        authenticated: false,
+        publicConfig: {
+          enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
+          enablePublicRegistration: flags.enablePublicRegistration !== false,
+          maintenanceMode: flags.maintenanceMode === true,
+        },
+      });
       return;
     }
 
@@ -753,13 +781,12 @@ authRouter.get('/me', async (req, res, next) => {
       activeMemberships[0] ??
       null;
 
-    const flagsSetting = await prisma.platformSetting.findUnique({
-      where: { key: 'feature_flags' },
-    });
-
-    const unreadNotifications = await prisma.notification.count({
-      where: { userId: session.userId, readAt: null },
-    });
+    const [flags, unreadNotifications] = await Promise.all([
+      getCachedFeatureFlags(),
+      prisma.notification.count({
+        where: { userId: session.userId, readAt: null },
+      }),
+    ]);
 
     const isPrivileged =
       session.user.platformRole === 'ADMIN' || session.user.platformRole === 'SUPER_ADMIN';
@@ -795,8 +822,13 @@ authRouter.get('/me', async (req, res, next) => {
         status: m.status,
         roleCode: m.roleCode,
       })),
-      featureFlags: (flagsSetting?.valueJson as Record<string, unknown> | undefined) ?? {},
+      featureFlags: flags,
       unreadNotifications,
+      publicConfig: {
+        enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
+        enablePublicRegistration: flags.enablePublicRegistration !== false,
+        maintenanceMode: flags.maintenanceMode === true,
+      },
     });
   } catch (err) {
     next(err);

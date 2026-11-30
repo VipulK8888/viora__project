@@ -62,7 +62,7 @@ export function PortalLayout({
         }>;
       }>('/business/notifications'),
     enabled: Boolean(auth?.authenticated),
-    staleTime: 20_000,
+    staleTime: 60_000,
   });
 
   const { data: annData } = useQuery({
@@ -77,7 +77,7 @@ export function PortalLayout({
         }>;
       }>('/business/announcements'),
     enabled: Boolean(auth?.authenticated),
-    staleTime: 60_000,
+    staleTime: 300_000,
   });
 
   const markAllRead = useMutation({

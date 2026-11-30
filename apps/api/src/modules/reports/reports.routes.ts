@@ -29,51 +29,55 @@ reportsRouter.get('/dashboard', requirePermission(PERMISSIONS.REPORTS_VIEW), asy
     const businessId = req.auth!.activeBusinessId!;
     const { from, to } = parseDateRange(req.query.from, req.query.to);
 
-    const [issuedInvoices, draftCount, payments, lowStockProducts, recentInvoices] =
-      await Promise.all([
-        prisma.invoice.findMany({
-          where: {
-            businessId,
-            status: 'ISSUED',
-            issueDate: { gte: from, lte: to },
-          },
-          include: {
-            customer: { select: { id: true, name: true, companyName: true } },
-          },
-          orderBy: { issueDate: 'desc' },
-        }),
-        prisma.invoice.count({ where: { businessId, status: 'DRAFT' } }),
-        prisma.payment.findMany({
-          where: {
-            businessId,
-            paymentDate: { gte: from, lte: to },
-          },
-        }),
-        prisma.product.findMany({
-          where: { businessId, isArchived: false, trackStock: true },
-        }),
-        prisma.invoice.findMany({
-          where: { businessId },
-          include: {
-            customer: { select: { id: true, name: true, companyName: true } },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 6,
-        }),
-      ]);
-
-    // Also compute total all-time outstanding receivables across all issued invoices
-    const allOpenInvoices = await prisma.invoice.findMany({
-      where: {
-        businessId,
-        status: 'ISSUED',
-        balanceDue: { gt: 0 },
-      },
-      include: {
-        customer: { select: { id: true, name: true, companyName: true } },
-      },
-      orderBy: { dueDate: 'asc' },
-    });
+    const [
+      issuedInvoices,
+      draftCount,
+      payments,
+      lowStockProducts,
+      recentInvoices,
+      allOpenInvoices,
+    ] = await Promise.all([
+      prisma.invoice.findMany({
+        where: {
+          businessId,
+          status: 'ISSUED',
+          issueDate: { gte: from, lte: to },
+        },
+        include: {
+          customer: { select: { id: true, name: true, companyName: true } },
+        },
+        orderBy: { issueDate: 'desc' },
+      }),
+      prisma.invoice.count({ where: { businessId, status: 'DRAFT' } }),
+      prisma.payment.findMany({
+        where: {
+          businessId,
+          paymentDate: { gte: from, lte: to },
+        },
+      }),
+      prisma.product.findMany({
+        where: { businessId, isArchived: false, trackStock: true },
+      }),
+      prisma.invoice.findMany({
+        where: { businessId },
+        include: {
+          customer: { select: { id: true, name: true, companyName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+      }),
+      prisma.invoice.findMany({
+        where: {
+          businessId,
+          status: 'ISSUED',
+          balanceDue: { gt: 0 },
+        },
+        include: {
+          customer: { select: { id: true, name: true, companyName: true } },
+        },
+        orderBy: { dueDate: 'asc' },
+      }),
+    ]);
 
     let grossSales = new Decimal(0);
     let creditedTotal = new Decimal(0);
