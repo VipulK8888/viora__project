@@ -300,10 +300,14 @@ export function AdminBusinessesPage() {
         >
           {reqModal?.type === 'SENSITIVE_SUPPORT_ACCESS' && (
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="access-duration-minutes"
+                className="block text-xs font-semibold text-slate-700"
+              >
                 Access Duration (Minutes)
               </label>
               <select
+                id="access-duration-minutes"
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
@@ -315,8 +319,14 @@ export function AdminBusinessesPage() {
             </div>
           )}
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Detailed Reason *</label>
+            <label
+              htmlFor="access-request-reason"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Detailed Reason *
+            </label>
             <textarea
+              id="access-request-reason"
               rows={3}
               required
               minLength={10}

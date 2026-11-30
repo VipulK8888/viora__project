@@ -464,8 +464,11 @@ export function InvoiceDetailPage() {
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Amount (₹) *</label>
+              <label htmlFor="detail-pay-amount" className="block text-xs font-semibold text-slate-700">
+                Amount (₹) *
+              </label>
               <input
+                id="detail-pay-amount"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -477,8 +480,11 @@ export function InvoiceDetailPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Payment Date *</label>
+              <label htmlFor="detail-pay-date" className="block text-xs font-semibold text-slate-700">
+                Payment Date *
+              </label>
               <input
+                id="detail-pay-date"
                 type="date"
                 required
                 value={payForm.paymentDate}
@@ -489,8 +495,11 @@ export function InvoiceDetailPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Method *</label>
+              <label htmlFor="detail-pay-method" className="block text-xs font-semibold text-slate-700">
+                Method *
+              </label>
               <select
+                id="detail-pay-method"
                 value={payForm.method}
                 onChange={(e) =>
                   setPayForm({
@@ -508,8 +517,14 @@ export function InvoiceDetailPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Reference / UTR</label>
+              <label
+                htmlFor="detail-pay-reference"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Reference / UTR
+              </label>
               <input
+                id="detail-pay-reference"
                 type="text"
                 value={payForm.referenceNumber}
                 onChange={(e) => setPayForm({ ...payForm, referenceNumber: e.target.value })}
@@ -553,10 +568,14 @@ export function InvoiceDetailPage() {
           className="space-y-3"
         >
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="detail-rev-amount"
+              className="block text-xs font-semibold text-slate-700"
+            >
               Reversal Amount (max ₹{reverseTarget?.max.toFixed(2)})
             </label>
             <input
+              id="detail-rev-amount"
               type="number"
               step="0.01"
               min="0.01"
@@ -568,8 +587,14 @@ export function InvoiceDetailPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Mandatory Reason *</label>
+            <label
+              htmlFor="detail-rev-reason"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Mandatory Reason *
+            </label>
             <textarea
+              id="detail-rev-reason"
               rows={3}
               required
               minLength={5}
@@ -613,8 +638,11 @@ export function InvoiceDetailPage() {
           className="space-y-3"
         >
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Reason *</label>
+            <label htmlFor="credit-reason" className="block text-xs font-semibold text-slate-700">
+              Reason *
+            </label>
             <input
+              id="credit-reason"
               type="text"
               required
               minLength={5}
@@ -625,8 +653,11 @@ export function InvoiceDetailPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Item Description *</label>
+            <label htmlFor="credit-item-name" className="block text-xs font-semibold text-slate-700">
+              Item Description *
+            </label>
             <input
+              id="credit-item-name"
               type="text"
               required
               value={creditForm.itemName}
@@ -636,8 +667,11 @@ export function InvoiceDetailPage() {
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Qty</label>
+              <label htmlFor="credit-qty" className="block text-xs font-semibold text-slate-700">
+                Qty
+              </label>
               <input
+                id="credit-qty"
                 type="number"
                 step="0.001"
                 min="0.001"
@@ -648,8 +682,11 @@ export function InvoiceDetailPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Rate (₹)</label>
+              <label htmlFor="credit-rate" className="block text-xs font-semibold text-slate-700">
+                Rate (₹)
+              </label>
               <input
+                id="credit-rate"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -660,8 +697,11 @@ export function InvoiceDetailPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">GST %</label>
+              <label htmlFor="credit-tax-rate" className="block text-xs font-semibold text-slate-700">
+                GST %
+              </label>
               <input
+                id="credit-tax-rate"
                 type="number"
                 min="0"
                 max="100"
@@ -763,9 +803,16 @@ export function InvoiceDetailPage() {
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard.writeText(shareText);
-                setCopiedMsg('Summary copied!');
-                setTimeout(() => setCopiedMsg(''), 2500);
+                void navigator.clipboard
+                  .writeText(shareText)
+                  .then(() => {
+                    setCopiedMsg('Summary copied!');
+                    setTimeout(() => setCopiedMsg(''), 2500);
+                  })
+                  .catch(() => {
+                    setCopiedMsg('Could not copy automatically.');
+                    setTimeout(() => setCopiedMsg(''), 2500);
+                  });
               }}
               className="flex-1 rounded-xl border border-slate-300 py-2 font-semibold text-[#0D1A33]"
             >

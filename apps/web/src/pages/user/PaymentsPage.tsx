@@ -232,10 +232,14 @@ export function PaymentsPage() {
           className="space-y-3"
         >
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
+            <label
+              htmlFor="payment-reverse-amount"
+              className="block text-xs font-semibold text-slate-700"
+            >
               Reversal Amount (max ₹{reverseTarget?.max.toFixed(2)})
             </label>
             <input
+              id="payment-reverse-amount"
               type="number"
               step="0.01"
               min="0.01"
@@ -247,8 +251,14 @@ export function PaymentsPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Reason *</label>
+            <label
+              htmlFor="payment-reverse-reason"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Reason *
+            </label>
             <textarea
+              id="payment-reverse-reason"
               rows={3}
               required
               minLength={5}

@@ -152,25 +152,36 @@ export function PortalLayout({
 
       {portal === 'USER' && auth?.businesses && auth.businesses.length > 0 && (
         <div className="border-b border-white/10 px-4 py-3">
-          <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#8FB4E3]">
-            Active Business
-          </label>
           {auth.businesses.length > 1 ? (
-            <select
-              value={auth.activeBusiness?.id ?? ''}
-              onChange={(e) => switchBusiness(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-white/15 bg-[#16274A] px-2.5 py-1.5 text-xs font-semibold text-white focus:border-[#FF6A2B] focus:outline-none"
-            >
-              {auth.businesses.map((b) => (
-                <option key={b.businessId} value={b.businessId}>
-                  {b.businessName} ({b.roleCode})
-                </option>
-              ))}
-            </select>
+            <>
+              <label
+                htmlFor="portal-active-business"
+                className="block text-[10px] font-semibold uppercase tracking-wider text-[#8FB4E3]"
+              >
+                Active Business
+              </label>
+              <select
+                id="portal-active-business"
+                value={auth.activeBusiness?.id ?? ''}
+                onChange={(e) => switchBusiness(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-white/15 bg-[#16274A] px-2.5 py-1.5 text-xs font-semibold text-white focus:border-[#FF6A2B] focus:outline-none"
+              >
+                {auth.businesses.map((b) => (
+                  <option key={b.businessId} value={b.businessId}>
+                    {b.businessName} ({b.roleCode})
+                  </option>
+                ))}
+              </select>
+            </>
           ) : (
-            <div className="mt-1 truncate text-xs font-semibold text-white">
-              {auth.activeBusiness?.name}
-            </div>
+            <>
+              <div className="block text-[10px] font-semibold uppercase tracking-wider text-[#8FB4E3]">
+                Active Business
+              </div>
+              <div className="mt-1 truncate text-xs font-semibold text-white">
+                {auth.activeBusiness?.name}
+              </div>
+            </>
           )}
           <div className="mt-1 text-[11px] text-slate-400">
             Role: <span className="text-[#8FB4E3]">{auth.activeBusiness?.roleCode}</span>
@@ -265,8 +276,10 @@ export function PortalLayout({
       {/* Mobile Drawer */}
       {sidebarOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            className="fixed inset-0 border-0 bg-slate-900/50 p-0 backdrop-blur-xs"
             onClick={() => setSidebarOpen(false)}
           />
           <aside className="relative w-72 max-w-[85vw]">{renderSidebarContent()}</aside>

@@ -353,8 +353,11 @@ export function InvoiceBuilderPage() {
             <h2 className="text-sm font-bold text-[#0D1A33]">Customer & Supply Details</h2>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div className="sm:col-span-2 lg:col-span-1">
-                <label className="block text-xs font-semibold text-slate-700">Customer *</label>
+                <label htmlFor="inv-customer" className="block text-xs font-semibold text-slate-700">
+                  Customer *
+                </label>
                 <select
+                  id="inv-customer"
                   value={customerId}
                   onChange={(e) => handleCustomerChange(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
@@ -368,8 +371,11 @@ export function InvoiceBuilderPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Issue Date</label>
+                <label htmlFor="inv-issue-date" className="block text-xs font-semibold text-slate-700">
+                  Issue Date
+                </label>
                 <input
+                  id="inv-issue-date"
                   type="date"
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
@@ -377,8 +383,11 @@ export function InvoiceBuilderPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Due Date</label>
+                <label htmlFor="inv-due-date" className="block text-xs font-semibold text-slate-700">
+                  Due Date
+                </label>
                 <input
+                  id="inv-due-date"
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
@@ -386,8 +395,14 @@ export function InvoiceBuilderPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Place of Supply</label>
+                <label
+                  htmlFor="inv-place-of-supply"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Place of Supply
+                </label>
                 <select
+                  id="inv-place-of-supply"
                   value={placeOfSupplyCode}
                   onChange={(e) => setPlaceOfSupplyCode(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
@@ -400,8 +415,11 @@ export function InvoiceBuilderPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Billing Mode</label>
+                <label htmlFor="inv-billing-mode" className="block text-xs font-semibold text-slate-700">
+                  Billing Mode
+                </label>
                 <select
+                  id="inv-billing-mode"
                   value={isGstInvoice ? 'GST' : 'NONGST'}
                   onChange={(e) => setIsGstInvoice(e.target.value === 'GST')}
                   disabled={settings?.gstEnabled === false}
@@ -412,8 +430,11 @@ export function InvoiceBuilderPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Tax Pricing</label>
+                <label htmlFor="inv-tax-mode" className="block text-xs font-semibold text-slate-700">
+                  Tax Pricing
+                </label>
                 <select
+                  id="inv-tax-mode"
                   value={taxMode}
                   onChange={(e) => setTaxMode(e.target.value as TaxMode)}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
@@ -468,10 +489,14 @@ export function InvoiceBuilderPage() {
                 >
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
                     <div className="sm:col-span-5">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label
+                        htmlFor={`line-${idx}-product`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
                         Pick Catalog Item (Optional)
                       </label>
                       <select
+                        id={`line-${idx}-product`}
                         value={line.productId}
                         onChange={(e) => handlePickProduct(idx, e.target.value)}
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
@@ -485,10 +510,14 @@ export function InvoiceBuilderPage() {
                       </select>
                     </div>
                     <div className="sm:col-span-5">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label
+                        htmlFor={`line-${idx}-name`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
                         Item / Service Name *
                       </label>
                       <input
+                        id={`line-${idx}-name`}
                         type="text"
                         value={line.itemName}
                         onChange={(e) =>
@@ -501,10 +530,14 @@ export function InvoiceBuilderPage() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label
+                        htmlFor={`line-${idx}-hsn`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
                         HSN / SAC
                       </label>
                       <input
+                        id={`line-${idx}-hsn`}
                         type="text"
                         value={line.hsnSac}
                         onChange={(e) =>
@@ -519,8 +552,14 @@ export function InvoiceBuilderPage() {
 
                   <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-12">
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">Qty</label>
+                      <label
+                        htmlFor={`line-${idx}-qty`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
+                        Qty
+                      </label>
                       <input
+                        id={`line-${idx}-qty`}
                         type="number"
                         step="0.001"
                         min="0.001"
@@ -536,10 +575,14 @@ export function InvoiceBuilderPage() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label
+                        htmlFor={`line-${idx}-rate`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
                         Rate (₹)
                       </label>
                       <input
+                        id={`line-${idx}-rate`}
                         type="number"
                         step="0.01"
                         min="0"
@@ -555,10 +598,14 @@ export function InvoiceBuilderPage() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label
+                        htmlFor={`line-${idx}-discount-type`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
                         Disc Type
                       </label>
                       <select
+                        id={`line-${idx}-discount-type`}
                         value={line.discountType}
                         onChange={(e) =>
                           setItems((prev) =>
@@ -577,10 +624,14 @@ export function InvoiceBuilderPage() {
                       </select>
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label
+                        htmlFor={`line-${idx}-discount-val`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
                         Disc Val
                       </label>
                       <input
+                        id={`line-${idx}-discount-val`}
                         type="number"
                         step="0.01"
                         min="0"
@@ -597,10 +648,14 @@ export function InvoiceBuilderPage() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600">
+                      <label
+                        htmlFor={`line-${idx}-tax-rate`}
+                        className="block text-[11px] font-semibold text-slate-600"
+                      >
                         GST %
                       </label>
                       <select
+                        id={`line-${idx}-tax-rate`}
                         disabled={!isGstInvoice}
                         value={line.taxRate}
                         onChange={(e) =>
@@ -643,8 +698,11 @@ export function InvoiceBuilderPage() {
 
           <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Customer Notes</label>
+              <label htmlFor="inv-notes" className="block text-xs font-semibold text-slate-700">
+                Customer Notes
+              </label>
               <textarea
+                id="inv-notes"
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
@@ -653,10 +711,11 @@ export function InvoiceBuilderPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="inv-terms" className="block text-xs font-semibold text-slate-700">
                 Terms & Conditions
               </label>
               <textarea
+                id="inv-terms"
                 rows={3}
                 value={terms}
                 onChange={(e) => setTerms(e.target.value)}
@@ -675,10 +734,14 @@ export function InvoiceBuilderPage() {
 
             <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600">
+                <label
+                  htmlFor="inv-discount-type"
+                  className="block text-[11px] font-semibold text-slate-600"
+                >
                   Overall Discount
                 </label>
                 <select
+                  id="inv-discount-type"
                   value={invoiceDiscountType}
                   onChange={(e) => setInvoiceDiscountType(e.target.value as DiscountType)}
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs"
@@ -689,8 +752,14 @@ export function InvoiceBuilderPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600">Value</label>
+                <label
+                  htmlFor="inv-discount-value"
+                  className="block text-[11px] font-semibold text-slate-600"
+                >
+                  Value
+                </label>
                 <input
+                  id="inv-discount-value"
                   type="number"
                   step="0.01"
                   min="0"

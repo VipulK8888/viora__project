@@ -295,8 +295,11 @@ export function SettingsPage() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Trade Name *</label>
+                  <label htmlFor="biz-trade-name" className="block text-xs font-semibold text-slate-700">
+                    Trade Name *
+                  </label>
                   <input
+                    id="biz-trade-name"
                     type="text"
                     required
                     value={form.name}
@@ -305,8 +308,11 @@ export function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Legal Name</label>
+                  <label htmlFor="biz-legal-name" className="block text-xs font-semibold text-slate-700">
+                    Legal Name
+                  </label>
                   <input
+                    id="biz-legal-name"
                     type="text"
                     value={form.legalName}
                     onChange={(e) => setForm({ ...form, legalName: e.target.value })}
@@ -314,8 +320,11 @@ export function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Phone</label>
+                  <label htmlFor="biz-phone" className="block text-xs font-semibold text-slate-700">
+                    Phone
+                  </label>
                   <input
+                    id="biz-phone"
                     type="text"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -323,8 +332,11 @@ export function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Business Email</label>
+                  <label htmlFor="biz-email" className="block text-xs font-semibold text-slate-700">
+                    Business Email
+                  </label>
                   <input
+                    id="biz-email"
                     type="email"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -332,8 +344,14 @@ export function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Address Line 1</label>
+                  <label
+                    htmlFor="biz-address-line1"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Address Line 1
+                  </label>
                   <input
+                    id="biz-address-line1"
                     type="text"
                     value={form.addressLine1}
                     onChange={(e) => setForm({ ...form, addressLine1: e.target.value })}
@@ -342,8 +360,11 @@ export function SettingsPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">City</label>
+                    <label htmlFor="biz-city" className="block text-xs font-semibold text-slate-700">
+                      City
+                    </label>
                     <input
+                      id="biz-city"
                       type="text"
                       value={form.city}
                       onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -351,8 +372,11 @@ export function SettingsPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Pincode</label>
+                    <label htmlFor="biz-pincode" className="block text-xs font-semibold text-slate-700">
+                      Pincode
+                    </label>
                     <input
+                      id="biz-pincode"
                       type="text"
                       value={form.pincode}
                       onChange={(e) => setForm({ ...form, pincode: e.target.value })}
@@ -361,8 +385,11 @@ export function SettingsPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Home State</label>
+                  <label htmlFor="biz-home-state" className="block text-xs font-semibold text-slate-700">
+                    Home State
+                  </label>
                   <select
+                    id="biz-home-state"
                     value={form.stateCode}
                     onChange={(e) => setForm({ ...form, stateCode: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
@@ -391,8 +418,11 @@ export function SettingsPage() {
               </label>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700">GSTIN</label>
+                <label htmlFor="biz-gstin" className="block text-xs font-semibold text-slate-700">
+                  GSTIN
+                </label>
                 <input
+                  id="biz-gstin"
                   type="text"
                   maxLength={15}
                   value={form.gstin}
@@ -409,8 +439,11 @@ export function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">PAN</label>
+                <label htmlFor="biz-pan" className="block text-xs font-semibold text-slate-700">
+                  PAN
+                </label>
                 <input
+                  id="biz-pan"
                   type="text"
                   maxLength={10}
                   value={form.pan}
@@ -419,8 +452,14 @@ export function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Invoice Prefix</label>
+                <label
+                  htmlFor="biz-invoice-prefix"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Invoice Prefix
+                </label>
                 <input
+                  id="biz-invoice-prefix"
                   type="text"
                   value={form.invoicePrefix}
                   onChange={(e) => setForm({ ...form, invoicePrefix: e.target.value.toUpperCase() })}
@@ -428,8 +467,11 @@ export function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Financial Year Rule</label>
+                <label htmlFor="biz-fy-rule" className="block text-xs font-semibold text-slate-700">
+                  Financial Year Rule
+                </label>
                 <select
+                  id="biz-fy-rule"
                   value={form.financialYearRule}
                   onChange={(e) =>
                     setForm({
@@ -444,8 +486,14 @@ export function SettingsPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Default Due Days</label>
+                <label
+                  htmlFor="biz-default-due-days"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Default Due Days
+                </label>
                 <input
+                  id="biz-default-due-days"
                   type="number"
                   min="0"
                   max="365"
@@ -475,10 +523,14 @@ export function SettingsPage() {
                 </label>
               </div>
               <div className="col-span-full">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="biz-default-terms"
+                  className="block text-xs font-semibold text-slate-700"
+                >
                   Default Invoice Terms & Conditions
                 </label>
                 <textarea
+                  id="biz-default-terms"
                   rows={3}
                   value={form.defaultTerms}
                   onChange={(e) => setForm({ ...form, defaultTerms: e.target.value })}
@@ -491,8 +543,11 @@ export function SettingsPage() {
           {tab === 'bank' && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Bank Name</label>
+                <label htmlFor="biz-bank-name" className="block text-xs font-semibold text-slate-700">
+                  Bank Name
+                </label>
                 <input
+                  id="biz-bank-name"
                   type="text"
                   value={form.bankName}
                   onChange={(e) => setForm({ ...form, bankName: e.target.value })}
@@ -500,8 +555,14 @@ export function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Account Number</label>
+                <label
+                  htmlFor="biz-bank-account"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Account Number
+                </label>
                 <input
+                  id="biz-bank-account"
                   type="text"
                   value={form.bankAccountNumber}
                   onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })}
@@ -509,8 +570,11 @@ export function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">IFSC Code</label>
+                <label htmlFor="biz-bank-ifsc" className="block text-xs font-semibold text-slate-700">
+                  IFSC Code
+                </label>
                 <input
+                  id="biz-bank-ifsc"
                   type="text"
                   value={form.bankIfsc}
                   onChange={(e) => setForm({ ...form, bankIfsc: e.target.value.toUpperCase() })}
@@ -518,8 +582,14 @@ export function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Branch</label>
+                <label
+                  htmlFor="biz-bank-branch"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Branch
+                </label>
                 <input
+                  id="biz-bank-branch"
                   type="text"
                   value={form.bankBranch}
                   onChange={(e) => setForm({ ...form, bankBranch: e.target.value })}
@@ -527,8 +597,11 @@ export function SettingsPage() {
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700">UPI ID (Shown on Invoices)</label>
+                <label htmlFor="biz-upi-id" className="block text-xs font-semibold text-slate-700">
+                  UPI ID (Shown on Invoices)
+                </label>
                 <input
+                  id="biz-upi-id"
                   type="text"
                   value={form.upiId}
                   onChange={(e) => setForm({ ...form, upiId: e.target.value })}

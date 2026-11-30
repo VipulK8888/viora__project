@@ -144,8 +144,11 @@ export function ExpensesPage() {
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Category *</label>
+              <label htmlFor="expense-category" className="block text-xs font-semibold text-slate-700">
+                Category *
+              </label>
               <input
+                id="expense-category"
                 type="text"
                 required
                 value={form.category}
@@ -154,8 +157,11 @@ export function ExpensesPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Vendor</label>
+              <label htmlFor="expense-vendor" className="block text-xs font-semibold text-slate-700">
+                Vendor
+              </label>
               <input
+                id="expense-vendor"
                 type="text"
                 value={form.vendorName}
                 onChange={(e) => setForm({ ...form, vendorName: e.target.value })}
@@ -163,8 +169,11 @@ export function ExpensesPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Amount (₹) *</label>
+              <label htmlFor="expense-amount" className="block text-xs font-semibold text-slate-700">
+                Amount (₹) *
+              </label>
               <input
+                id="expense-amount"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -175,8 +184,11 @@ export function ExpensesPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Date *</label>
+              <label htmlFor="expense-date" className="block text-xs font-semibold text-slate-700">
+                Date *
+              </label>
               <input
+                id="expense-date"
                 type="date"
                 required
                 value={form.expenseDate}

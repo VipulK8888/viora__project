@@ -169,15 +169,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             </p>
             <form onSubmit={handleReauthSubmit} className="mt-4 space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Password</label>
+                <label htmlFor="reauth-password" className="block text-xs font-semibold text-slate-700">
+                  Password
+                </label>
                 <input
+                  id="reauth-password"
                   type="password"
                   value={reauthPassword}
                   onChange={(e) => setReauthPassword(e.target.value)}
                   placeholder="Enter Super Admin password"
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
                   required
-                  autoFocus
                 />
               </div>
               {reauthError && <p className="text-xs font-medium text-red-600">{reauthError}</p>}

@@ -305,8 +305,11 @@ export function ProductsPage() {
         >
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Type</label>
+              <label htmlFor="product-type" className="block text-xs font-semibold text-slate-700">
+                Type
+              </label>
               <select
+                id="product-type"
                 value={form.type}
                 onChange={(e) =>
                   setForm({
@@ -322,8 +325,11 @@ export function ProductsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">SKU / Code</label>
+              <label htmlFor="product-sku" className="block text-xs font-semibold text-slate-700">
+                SKU / Code
+              </label>
               <input
+                id="product-sku"
                 type="text"
                 value={form.sku}
                 onChange={(e) => setForm({ ...form, sku: e.target.value })}
@@ -333,8 +339,11 @@ export function ProductsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Name *</label>
+            <label htmlFor="product-name" className="block text-xs font-semibold text-slate-700">
+              Name *
+            </label>
             <input
+              id="product-name"
               type="text"
               required
               value={form.name}
@@ -345,8 +354,11 @@ export function ProductsPage() {
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Unit Price (₹) *</label>
+              <label htmlFor="product-price" className="block text-xs font-semibold text-slate-700">
+                Unit Price (₹) *
+              </label>
               <input
+                id="product-price"
                 type="number"
                 step="0.01"
                 min="0"
@@ -357,8 +369,14 @@ export function ProductsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">GST % *</label>
+              <label
+                htmlFor="product-tax-rate"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                GST % *
+              </label>
               <select
+                id="product-tax-rate"
                 value={form.taxRate}
                 onChange={(e) => setForm({ ...form, taxRate: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
@@ -371,8 +389,11 @@ export function ProductsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Unit</label>
+              <label htmlFor="product-unit" className="block text-xs font-semibold text-slate-700">
+                Unit
+              </label>
               <input
+                id="product-unit"
                 type="text"
                 value={form.unit}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
@@ -382,8 +403,11 @@ export function ProductsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">HSN / SAC Code</label>
+            <label htmlFor="product-hsn-sac" className="block text-xs font-semibold text-slate-700">
+              HSN / SAC Code
+            </label>
             <input
+              id="product-hsn-sac"
               type="text"
               value={form.hsnSac}
               onChange={(e) => setForm({ ...form, hsnSac: e.target.value })}
@@ -406,10 +430,14 @@ export function ProductsPage() {
               {form.trackStock && (
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">
+                    <label
+                      htmlFor="product-stock-quantity"
+                      className="block text-[11px] font-semibold text-slate-600"
+                    >
                       Current Stock
                     </label>
                     <input
+                      id="product-stock-quantity"
                       type="number"
                       step="0.001"
                       min="0"
@@ -419,10 +447,14 @@ export function ProductsPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600">
+                    <label
+                      htmlFor="product-low-stock-threshold"
+                      className="block text-[11px] font-semibold text-slate-600"
+                    >
                       Low Stock Alert At
                     </label>
                     <input
+                      id="product-low-stock-threshold"
                       type="number"
                       step="0.001"
                       min="0"

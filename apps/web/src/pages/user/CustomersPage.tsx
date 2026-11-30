@@ -321,8 +321,11 @@ export function CustomersPage() {
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Contact Name *</label>
+              <label htmlFor="customer-name" className="block text-xs font-semibold text-slate-700">
+                Contact Name *
+              </label>
               <input
+                id="customer-name"
                 type="text"
                 required
                 value={form.name}
@@ -331,8 +334,11 @@ export function CustomersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Company Name</label>
+              <label htmlFor="customer-company" className="block text-xs font-semibold text-slate-700">
+                Company Name
+              </label>
               <input
+                id="customer-company"
                 type="text"
                 value={form.companyName}
                 onChange={(e) => setForm({ ...form, companyName: e.target.value })}
@@ -340,8 +346,11 @@ export function CustomersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Phone</label>
+              <label htmlFor="customer-phone" className="block text-xs font-semibold text-slate-700">
+                Phone
+              </label>
               <input
+                id="customer-phone"
                 type="text"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -349,8 +358,11 @@ export function CustomersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Email</label>
+              <label htmlFor="customer-email" className="block text-xs font-semibold text-slate-700">
+                Email
+              </label>
               <input
+                id="customer-email"
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -358,8 +370,11 @@ export function CustomersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">GSTIN</label>
+              <label htmlFor="customer-gstin" className="block text-xs font-semibold text-slate-700">
+                GSTIN
+              </label>
               <input
+                id="customer-gstin"
                 type="text"
                 value={form.gstin}
                 maxLength={15}
@@ -377,8 +392,11 @@ export function CustomersPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">State</label>
+              <label htmlFor="customer-state" className="block text-xs font-semibold text-slate-700">
+                State
+              </label>
               <select
+                id="customer-state"
                 value={form.stateCode}
                 onChange={(e) => setForm({ ...form, stateCode: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
@@ -393,8 +411,14 @@ export function CustomersPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Billing Address</label>
+            <label
+              htmlFor="customer-billing-address"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Billing Address
+            </label>
             <textarea
+              id="customer-billing-address"
               rows={2}
               value={form.billingAddress}
               onChange={(e) => setForm({ ...form, billingAddress: e.target.value })}
@@ -402,8 +426,14 @@ export function CustomersPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Shipping Address</label>
+            <label
+              htmlFor="customer-shipping-address"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Shipping Address
+            </label>
             <textarea
+              id="customer-shipping-address"
               rows={2}
               value={form.shippingAddress}
               onChange={(e) => setForm({ ...form, shippingAddress: e.target.value })}

@@ -36,12 +36,11 @@ export async function savePrivateFile(
         data: Uint8Array.from(buffer),
       },
     });
-    return storageKey;
+  } else {
+    const fullPath = resolveSafeStoragePath(storageKey);
+    await fs.mkdir(path.dirname(fullPath), { recursive: true });
+    await fs.writeFile(fullPath, buffer);
   }
-
-  const fullPath = resolveSafeStoragePath(storageKey);
-  await fs.mkdir(path.dirname(fullPath), { recursive: true });
-  await fs.writeFile(fullPath, buffer);
   return storageKey;
 }
 

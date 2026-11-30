@@ -143,10 +143,13 @@ export function LoginPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Email Address</label>
+          <label htmlFor="login-email" className="block text-xs font-semibold text-slate-700">
+            Email Address
+          </label>
           <div className="relative mt-1">
             <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
+              id="login-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -159,7 +162,9 @@ export function LoginPage() {
 
         <div>
           <div className="flex items-center justify-between">
-            <label className="block text-xs font-semibold text-slate-700">Password</label>
+            <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700">
+              Password
+            </label>
             <Link to="/forgot-password" className="text-xs font-semibold text-[#FF6A2B] hover:underline">
               Forgot password?
             </Link>
@@ -167,6 +172,7 @@ export function LoginPage() {
           <div className="relative mt-1">
             <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
+              id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -179,10 +185,11 @@ export function LoginPage() {
 
         {showMfaField && (
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="login-mfa-code" className="block text-xs font-semibold text-slate-700">
               6-Digit Authenticator Code (Optional unless enabled)
             </label>
             <input
+              id="login-mfa-code"
               type="text"
               value={mfaCode}
               onChange={(e) => setMfaCode(e.target.value)}
@@ -329,8 +336,11 @@ export function RegisterPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Full Name</label>
+          <label htmlFor="register-name" className="block text-xs font-semibold text-slate-700">
+            Full Name
+          </label>
           <input
+            id="register-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -340,8 +350,11 @@ export function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Work Email</label>
+          <label htmlFor="register-email" className="block text-xs font-semibold text-slate-700">
+            Work Email
+          </label>
           <input
+            id="register-email"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -351,8 +364,11 @@ export function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Phone (Optional)</label>
+          <label htmlFor="register-phone" className="block text-xs font-semibold text-slate-700">
+            Phone (Optional)
+          </label>
           <input
+            id="register-phone"
             type="text"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
@@ -361,10 +377,11 @@ export function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">
+          <label htmlFor="register-password" className="block text-xs font-semibold text-slate-700">
             Password (min 8 chars, uppercase, lowercase & number)
           </label>
           <input
+            id="register-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -453,8 +470,11 @@ export function VerifyEmailPage() {
             </div>
           )}
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Verification Token</label>
+            <label htmlFor="verify-email-token" className="block text-xs font-semibold text-slate-700">
+              Verification Token
+            </label>
             <input
+              id="verify-email-token"
               type="text"
               value={token}
               onChange={(e) => setToken(e.target.value)}
@@ -765,10 +785,11 @@ export function MfaGatePage() {
 
         <form onSubmit={handleVerify} className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="mfa-verify-code" className="block text-xs font-semibold text-slate-700">
               6-Digit Authenticator Code
             </label>
             <input
+              id="mfa-verify-code"
               type="text"
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -857,10 +878,16 @@ export function OnboardingPage() {
     >
       <form onSubmit={submit} className="space-y-3.5">
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Business / Trade Name</label>
+          <label
+            htmlFor="onboarding-biz-name"
+            className="block text-xs font-semibold text-slate-700"
+          >
+            Business / Trade Name
+          </label>
           <div className="relative mt-1">
             <Building2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
+              id="onboarding-biz-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -883,8 +910,11 @@ export function OnboardingPage() {
 
         {gstEnabled && (
           <div>
-            <label className="block text-xs font-semibold text-slate-700">GSTIN (Optional)</label>
+            <label htmlFor="onboarding-gstin" className="block text-xs font-semibold text-slate-700">
+              GSTIN (Optional)
+            </label>
             <input
+              id="onboarding-gstin"
               type="text"
               value={gstin}
               onChange={(e) => handleGstinChange(e.target.value)}
@@ -897,8 +927,11 @@ export function OnboardingPage() {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">State</label>
+            <label htmlFor="onboarding-state" className="block text-xs font-semibold text-slate-700">
+              State
+            </label>
             <select
+              id="onboarding-state"
               value={stateCode}
               onChange={(e) => setStateCode(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
@@ -911,8 +944,14 @@ export function OnboardingPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Invoice Prefix</label>
+            <label
+              htmlFor="onboarding-invoice-prefix"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Invoice Prefix
+            </label>
             <input
+              id="onboarding-invoice-prefix"
               type="text"
               value={invoicePrefix}
               onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
@@ -925,8 +964,11 @@ export function OnboardingPage() {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">City</label>
+            <label htmlFor="onboarding-city" className="block text-xs font-semibold text-slate-700">
+              City
+            </label>
             <input
+              id="onboarding-city"
               type="text"
               value={city}
               onChange={(e) => setCity(e.target.value)}
@@ -935,8 +977,11 @@ export function OnboardingPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Phone</label>
+            <label htmlFor="onboarding-phone" className="block text-xs font-semibold text-slate-700">
+              Phone
+            </label>
             <input
+              id="onboarding-phone"
               type="text"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -947,8 +992,11 @@ export function OnboardingPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Address</label>
+          <label htmlFor="onboarding-address" className="block text-xs font-semibold text-slate-700">
+            Address
+          </label>
           <input
+            id="onboarding-address"
             type="text"
             value={addressLine1}
             onChange={(e) => setAddressLine1(e.target.value)}
