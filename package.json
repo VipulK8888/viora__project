@@ -1,0 +1,35 @@
+{
+  "name": "viora-bills",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Viora Bills — Multi-tenant Invoice & Business Billing Platform (User, Admin & Super Admin Portals)",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c cyan,yellow \"npm run dev --workspace=@viora/api\" \"npm run dev --workspace=@viora/web\"",
+    "build": "npm run build --workspace=@viora/shared && npm run build --workspace=@viora/api && npm run build --workspace=@viora/web",
+    "typecheck": "npm run build --workspace=@viora/shared && npm run typecheck --workspace=@viora/api && npm run typecheck --workspace=@viora/web",
+    "lint": "npm run build --workspace=@viora/shared && npm run lint --workspace=@viora/api && npm run lint --workspace=@viora/web",
+    "test": "npm run build --workspace=@viora/shared && npm run test --workspace=@viora/shared && npm run test --workspace=@viora/api",
+    "test:shared": "npm run test --workspace=@viora/shared",
+    "test:api": "npm run test --workspace=@viora/api",
+    "test:e2e": "npx playwright test",
+    "db:generate": "npm run db:generate --workspace=@viora/api",
+    "db:migrate": "npm run db:migrate --workspace=@viora/api",
+    "db:push": "npm run db:push --workspace=@viora/api",
+    "db:seed": "npm run db:seed --workspace=@viora/api",
+    "db:local:start": "powershell -ExecutionPolicy Bypass -File scripts/local-pg.ps1 start",
+    "db:local:stop": "powershell -ExecutionPolicy Bypass -File scripts/local-pg.ps1 stop",
+    "db:local:status": "powershell -ExecutionPolicy Bypass -File scripts/local-pg.ps1 status"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

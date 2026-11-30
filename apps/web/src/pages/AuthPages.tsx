@@ -1,0 +1,960 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import {
+  INDIAN_STATES,
+  extractStateFromGstin,
+} from '@viora/shared';
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
+import { api, setCsrfToken } from '../lib/api';
+import { computeTotpCodeClient } from '../lib/totpPreview';
+import { useAuth } from '../context/AuthContext';
+import { BrandLogo } from '../components/BrandLogo';
+
+function AuthShell({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-screen bg-[#F4F7FB]">
+      <div className="hidden w-[44%] flex-col justify-between bg-[#0D1A33] p-10 text-white lg:flex">
+        <BrandLogo dark subtitle="Viora Tech • Nashik" />
+        <div className="max-w-md space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#8FB4E3]">
+            <Sparkles className="h-3.5 w-3.5 text-[#FF6A2B]" />
+            Multi-Tenant GST & Business Billing
+          </div>
+          <h1 className="font-display text-4xl font-extrabold leading-tight">
+            Precision invoicing, <span className="text-[#FF6A2B]">zero tax guesswork.</span>
+          </h1>
+          <p className="text-sm leading-relaxed text-slate-300">
+            Manage customers, products, GST/non-GST invoices, payment receipts, credit notes, and real-time sales insights inside a secure tenant-isolated workspace.
+          </p>
+          <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
+            <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+              <div className="font-bold text-[#8FB4E3]">Server-Verified GST</div>
+              <div className="mt-1 text-slate-300">Decimal CGST/SGST & IGST splits with immutable snapshots.</div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+              <div className="font-bold text-[#FF6A2B]">3-Portal Governance</div>
+              <div className="mt-1 text-slate-300">Isolated Business, Admin Ops & Super Admin portals.</div>
+            </div>
+          </div>
+        </div>
+        <div className="text-xs text-slate-400">
+          Viora Bills v1.0 • Built with PostgreSQL, Prisma & React
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
+        <div className="mb-6 lg:hidden">
+          <BrandLogo subtitle="Viora Tech • Billing Suite" />
+        </div>
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-lg shadow-slate-200/50">
+          <h2 className="font-display text-2xl font-extrabold text-[#0D1A33]">{title}</h2>
+          <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+          <div className="mt-6">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function LoginPage() {
+  const { refetchAuth } = useAuth();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [showMfaField, setShowMfaField] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const { data: pubConfig } = useQuery({
+    queryKey: ['public-config'],
+    queryFn: () =>
+      api.get<{ enableDemoQuickfill: boolean; enablePublicRegistration: boolean }>(
+        '/auth/public-config',
+      ),
+  });
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await api.post<{
+        csrfToken: string;
+        mfaRequired: boolean;
+        mfaSetupRequired: boolean;
+        user: { platformRole: string };
+      }>('/auth/login', { email, password, mfaCode: mfaCode || undefined });
+
+      setCsrfToken(res.csrfToken);
+      await refetchAuth();
+
+      if (res.mfaRequired) {
+        navigate('/mfa');
+        return;
+      }
+      if (res.user.platformRole === 'SUPER_ADMIN') navigate('/super-admin');
+      else if (res.user.platformRole === 'ADMIN') navigate('/admin');
+      else navigate('/app');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sign in failed';
+      setError(msg);
+      if (msg.toLowerCase().includes('mfa') || msg.toLowerCase().includes('authenticator')) {
+        setShowMfaField(true);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const quickFill = (e: string, p: string) => {
+    setEmail(e);
+    setPassword(p);
+    setError('');
+  };
+
+  return (
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to access your Viora Bills portal"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Email Address</label>
+          <div className="relative mt-1">
+            <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.in"
+              className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-[#0D1A33] focus:outline-none"
+              required
+            />
+          </div>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-semibold text-slate-700">Password</label>
+            <Link to="/forgot-password" className="text-xs font-semibold text-[#FF6A2B] hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+          <div className="relative mt-1">
+            <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-[#0D1A33] focus:outline-none"
+              required
+            />
+          </div>
+        </div>
+
+        {showMfaField && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
+              6-Digit Authenticator Code (Optional unless enabled)
+            </label>
+            <input
+              type="text"
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value)}
+              placeholder="123456"
+              maxLength={6}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm tracking-widest focus:border-[#0D1A33] focus:outline-none"
+            />
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0D1A33] py-2.5 text-sm font-semibold text-white transition hover:bg-[#16274a] disabled:opacity-60"
+        >
+          {loading ? 'Signing in...' : 'Sign In'}
+          <ArrowRight className="h-4 w-4 text-[#FF6A2B]" />
+        </button>
+      </form>
+
+      {pubConfig?.enablePublicRegistration !== false && (
+        <p className="mt-5 text-center text-xs text-slate-600">
+          New to Viora Bills?{' '}
+          <Link to="/register" className="font-bold text-[#FF6A2B] hover:underline">
+            Create a Business Account
+          </Link>
+        </p>
+      )}
+
+      {pubConfig?.enableDemoQuickfill && (
+        <div className="mt-6 rounded-xl border border-[#8FB4E3]/40 bg-[#8FB4E3]/10 p-3.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#0D1A33]">
+            Prototype Demo Accounts (Click to Fill)
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => quickFill('owner@nashiktraders.in', 'VioraUser@123')}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+            >
+              Business Owner
+              <div className="font-normal text-slate-500">Nashik Precision</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => quickFill('billing@nashiktraders.in', 'VioraUser@123')}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+            >
+              Billing Staff
+              <div className="font-normal text-slate-500">Scoped RBAC</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => quickFill('admin@viorabills.in', 'VioraAdmin@123')}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+            >
+              Platform Admin
+              <div className="font-normal text-slate-500">MFA Enforced</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => quickFill('superadmin@viorabills.in', 'VioraSuper@123')}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
+            >
+              Super Admin
+              <div className="font-normal text-slate-500">Governance + MFA</div>
+            </button>
+          </div>
+        </div>
+      )}
+    </AuthShell>
+  );
+}
+
+export function RegisterPage() {
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [devToken, setDevToken] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await api.post<{ message: string; devVerifyToken?: string }>(
+        '/auth/register',
+        { name, email, phone, password },
+      );
+      if (res.devVerifyToken) {
+        setDevToken(res.devVerifyToken);
+      } else {
+        navigate('/verify-email');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (devToken) {
+    return (
+      <AuthShell
+        title="Verify your email"
+        subtitle="Your account was created. Complete email verification to unlock onboarding."
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+            <div className="font-bold">Outbox Verification Token Ready</div>
+            <p className="mt-1">
+              In production this link is sent via SMTP. Click below to verify immediately in local evaluation mode:
+            </p>
+          </div>
+          <Link
+            to={`/verify-email?token=${devToken}`}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c]"
+          >
+            <CheckCircle2 className="h-4 w-4" /> Verify Email Now
+          </Link>
+        </div>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell
+      title="Create your account"
+      subtitle="Start managing GST & non-GST invoices in under 2 minutes"
+    >
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Full Name</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            placeholder="Yash Kamble"
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Work Email</label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            placeholder="owner@business.in"
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Phone (Optional)</label>
+          <input
+            type="text"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+91 98230 00000"
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">
+            Password (min 8 chars, uppercase, lowercase & number)
+          </label>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            placeholder="StrongPass1"
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
+          />
+        </div>
+
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white transition hover:bg-[#e5581c] disabled:opacity-60"
+        >
+          {loading ? 'Creating account...' : 'Create Account'}
+        </button>
+      </form>
+      <p className="mt-5 text-center text-xs text-slate-600">
+        Already have an account?{' '}
+        <Link to="/login" className="font-bold text-[#0D1A33] hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </AuthShell>
+  );
+}
+
+export function VerifyEmailPage() {
+  const [params] = useSearchParams();
+  const [token, setToken] = useState(params.get('token') || '');
+  const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    const t = params.get('token');
+    if (t) {
+      api
+        .post<{ message: string }>('/auth/verify-email', { token: t })
+        .then((r) => {
+          setStatus('success');
+          setMsg(r.message);
+        })
+        .catch((err) => {
+          setStatus('error');
+          setMsg(err instanceof Error ? err.message : 'Verification failed');
+        });
+    }
+  }, [params]);
+
+  const handleManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const r = await api.post<{ message: string }>('/auth/verify-email', { token });
+      setStatus('success');
+      setMsg(r.message);
+    } catch (err) {
+      setStatus('error');
+      setMsg(err instanceof Error ? err.message : 'Verification failed');
+    }
+  };
+
+  return (
+    <AuthShell title="Email Verification" subtitle="Activate your Viora Bills user account">
+      {status === 'success' ? (
+        <div className="space-y-4 text-center">
+          <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
+          <p className="text-sm font-medium text-slate-700">{msg}</p>
+          <Link
+            to="/login"
+            className="inline-flex w-full items-center justify-center rounded-xl bg-[#0D1A33] py-2.5 text-sm font-semibold text-white"
+          >
+            Proceed to Sign In
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={handleManual} className="space-y-4">
+          {msg && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {msg}
+            </div>
+          )}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">Verification Token</label>
+            <input
+              type="text"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="Paste verification token"
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white"
+          >
+            Verify Email
+          </button>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const [email, setEmail] = useState('');
+  const [sentMsg, setSentMsg] = useState('');
+  const [devResetToken, setDevResetToken] = useState('');
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    try {
+      const res = await api.post<{ message: string; devResetToken?: string }>(
+        '/auth/forgot-password',
+        { email },
+      );
+      setSentMsg(res.message);
+      if (res.devResetToken) setDevResetToken(res.devResetToken);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Request failed');
+    }
+  };
+
+  return (
+    <AuthShell title="Reset Password" subtitle="Request a secure password recovery link">
+      {sentMsg ? (
+        <div className="space-y-4 text-sm text-slate-700">
+          <p>{sentMsg}</p>
+          {devResetToken && (
+            <Link
+              to={`/reset-password?token=${devResetToken}`}
+              className="inline-flex w-full items-center justify-center rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white"
+            >
+              Open Reset Link (Dev Preview)
+            </Link>
+          )}
+          <Link to="/login" className="block text-center text-xs font-bold text-[#0D1A33]">
+            Back to Sign In
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4">
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Enter your account email"
+            required
+            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+          {error && <p className="text-xs text-rose-600">{error}</p>}
+          <button
+            type="submit"
+            className="w-full rounded-xl bg-[#0D1A33] py-2.5 text-sm font-semibold text-white"
+          >
+            Send Reset Link
+          </button>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+export function ResetPasswordPage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [token, setToken] = useState(params.get('token') || '');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await api.post('/auth/reset-password', { token, password });
+      navigate('/login');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Reset failed');
+    }
+  };
+
+  return (
+    <AuthShell title="Set New Password" subtitle="Choose a strong password for your account">
+      <form onSubmit={submit} className="space-y-4">
+        <input
+          type="text"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder="Reset token"
+          required
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+        />
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="New password (min 8 chars)"
+          required
+          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+        />
+        {error && <p className="text-xs text-rose-600">{error}</p>}
+        <button
+          type="submit"
+          className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white"
+        >
+          Update Password
+        </button>
+      </form>
+    </AuthShell>
+  );
+}
+
+export function AcceptInvitePage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const token = params.get('token') || '';
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  const { data: info } = useQuery({
+    queryKey: ['invite-info', token],
+    queryFn: () =>
+      api.get<{
+        email: string;
+        targetType: string;
+        businessName: string | null;
+        roleName: string | null;
+        existingAccount: boolean;
+      }>(`/auth/invite-info?token=${encodeURIComponent(token)}`),
+    enabled: Boolean(token),
+    retry: false,
+  });
+
+  const accept = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await api.post('/auth/accept-invite', {
+        token,
+        ...(info?.existingAccount ? {} : { name, password }),
+      });
+      navigate('/login');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not accept invitation');
+    }
+  };
+
+  return (
+    <AuthShell
+      title="Accept Invitation"
+      subtitle={
+        info
+          ? `Join ${info.businessName || 'Viora Platform'} as ${info.roleName}`
+          : 'Confirm your workspace invitation'
+      }
+    >
+      <form onSubmit={accept} className="space-y-4">
+        {info && (
+          <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
+            Invited email: <strong>{info.email}</strong>
+          </div>
+        )}
+        {!info?.existingAccount && (
+          <>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your Full Name"
+              required
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Create password (min 8 chars)"
+              required
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </>
+        )}
+        {error && <p className="text-xs text-rose-600">{error}</p>}
+        <button
+          type="submit"
+          className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white"
+        >
+          Accept & Continue
+        </button>
+      </form>
+    </AuthShell>
+  );
+}
+
+export function MfaGatePage() {
+  const { auth, refetchAuth, logout } = useAuth();
+  const navigate = useNavigate();
+  const [setupData, setSetupData] = useState<{
+    secretBase32: string;
+    qrDataUrl: string;
+  } | null>(null);
+  const [code, setCode] = useState('');
+  const [previewCode, setPreviewCode] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const { data: pubConfig } = useQuery({
+    queryKey: ['public-config'],
+    queryFn: () => api.get<{ enableDemoQuickfill: boolean }>('/auth/public-config'),
+  });
+
+  useEffect(() => {
+    if (auth?.mfaSetupRequired && !setupData) {
+      api
+        .post<{ secretBase32: string; qrDataUrl: string }>('/auth/mfa/setup', {})
+        .then(setSetupData)
+        .catch(() => {});
+    }
+  }, [auth?.mfaSetupRequired, setupData]);
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      if (auth?.mfaSetupRequired) {
+        await api.post('/auth/mfa/enable', { code });
+      } else {
+        await api.post('/auth/mfa/verify', { code });
+      }
+      await refetchAuth();
+      if (auth?.user?.platformRole === 'SUPER_ADMIN') navigate('/super-admin');
+      else if (auth?.user?.platformRole === 'ADMIN') navigate('/admin');
+      else navigate('/app');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'MFA verification failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const generateDevCode = async () => {
+    if (!setupData?.secretBase32) return;
+    const c = await computeTotpCodeClient(setupData.secretBase32);
+    setPreviewCode(c);
+    setCode(c);
+  };
+
+  return (
+    <AuthShell
+      title={auth?.mfaSetupRequired ? 'Set Up MFA Protection' : 'Two-Factor Verification'}
+      subtitle="Privileged Admin and Super Admin portals enforce TOTP authentication"
+    >
+      <div className="space-y-4">
+        {auth?.mfaSetupRequired && setupData && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+            <img
+              src={setupData.qrDataUrl}
+              alt="MFA QR Code"
+              className="mx-auto h-40 w-40 rounded-lg border border-slate-200 bg-white p-2"
+            />
+            <p className="mt-2 text-xs text-slate-600">
+              Scan with Google Authenticator / Authy, or enter secret:
+            </p>
+            <code className="mt-1 inline-block rounded bg-white px-2 py-1 text-xs font-bold text-[#0D1A33] ring-1 ring-slate-200">
+              {setupData.secretBase32}
+            </code>
+
+            {pubConfig?.enableDemoQuickfill && (
+              <div className="mt-3 border-t border-slate-200 pt-2.5">
+                <button
+                  type="button"
+                  onClick={generateDevCode}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8FB4E3]/25 px-3 py-1.5 text-xs font-semibold text-[#0D1A33] hover:bg-[#8FB4E3]/40"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-[#FF6A2B]" />
+                  Fill Live Demo TOTP Code
+                </button>
+                {previewCode && (
+                  <span className="ml-2 text-xs font-bold text-emerald-700">{previewCode}</span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={handleVerify} className="space-y-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
+              6-Digit Authenticator Code
+            </label>
+            <input
+              type="text"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              maxLength={6}
+              required
+              placeholder="000000"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-center text-lg font-bold tracking-[0.35em] focus:border-[#0D1A33] focus:outline-none"
+            />
+          </div>
+          {error && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c]"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {loading ? 'Verifying...' : 'Verify & Enter Portal'}
+          </button>
+        </form>
+
+        <button
+          type="button"
+          onClick={() => logout().then(() => navigate('/login'))}
+          className="w-full text-center text-xs font-semibold text-slate-500 hover:text-[#0D1A33]"
+        >
+          Sign out and switch account
+        </button>
+      </div>
+    </AuthShell>
+  );
+}
+
+export function OnboardingPage() {
+  const { refetchAuth } = useAuth();
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [gstEnabled, setGstEnabled] = useState(true);
+  const [gstin, setGstin] = useState('');
+  const [stateCode, setStateCode] = useState('27');
+  const [city, setCity] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [phone, setPhone] = useState('');
+  const [invoicePrefix, setInvoicePrefix] = useState('INV');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleGstinChange = (val: string) => {
+    const upper = val.toUpperCase();
+    setGstin(upper);
+    const detected = extractStateFromGstin(upper);
+    if (detected) setStateCode(detected.code);
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      await api.post('/business/onboarding', {
+        name,
+        gstEnabled,
+        gstin: gstEnabled && gstin ? gstin : undefined,
+        stateCode,
+        city,
+        addressLine1,
+        phone,
+        invoicePrefix,
+      });
+      await refetchAuth();
+      navigate('/app');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create workspace');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <AuthShell
+      title="Set Up Your Business"
+      subtitle="Configure your isolated billing workspace to start issuing invoices"
+    >
+      <form onSubmit={submit} className="space-y-3.5">
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Business / Trade Name</label>
+          <div className="relative mt-1">
+            <Building2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              placeholder="e.g. Nashik Precision Tech Pvt Ltd"
+              className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
+            />
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-[#0D1A33]">
+          <input
+            type="checkbox"
+            checked={gstEnabled}
+            onChange={(e) => setGstEnabled(e.target.checked)}
+            className="h-4 w-4 accent-[#FF6A2B]"
+          />
+          Enable GST Billing (CGST / SGST / IGST)
+        </label>
+
+        {gstEnabled && (
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">GSTIN (Optional)</label>
+            <input
+              type="text"
+              value={gstin}
+              onChange={(e) => handleGstinChange(e.target.value)}
+              maxLength={15}
+              placeholder="27AABCN4821F1Z8"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase"
+            />
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">State</label>
+            <select
+              value={stateCode}
+              onChange={(e) => setStateCode(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm"
+            >
+              {INDIAN_STATES.map((s) => (
+                <option key={s.code} value={s.code}>
+                  {s.code} - {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">Invoice Prefix</label>
+            <input
+              type="text"
+              value={invoicePrefix}
+              onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
+              maxLength={10}
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">City</label>
+            <input
+              type="text"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Nashik"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">Phone</label>
+            <input
+              type="text"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98230..."
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Address</label>
+          <input
+            type="text"
+            value={addressLine1}
+            onChange={(e) => setAddressLine1(e.target.value)}
+            placeholder="Street / Industrial Area"
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c]"
+        >
+          {loading ? 'Creating Workspace...' : 'Launch Billing Workspace'}
+        </button>
+      </form>
+    </AuthShell>
+  );
+}

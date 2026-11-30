@@ -1,0 +1,832 @@
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { INDIAN_STATES, extractStateFromGstin } from '@viora/shared';
+import {
+  CheckCircle2,
+  Download,
+  KeyRound,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  UserPlus,
+} from 'lucide-react';
+import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { LoadingPanel, StatusBadge } from '../../components/ui';
+
+type SettingsTab = 'profile' | 'tax' | 'bank' | 'templates' | 'staff' | 'security';
+
+export function SettingsPage() {
+  const { auth, refetchAuth } = useAuth();
+  const qc = useQueryClient();
+  const [tab, setTab] = useState<SettingsTab>('profile');
+  const [savedNotice, setSavedNotice] = useState('');
+  const [errNotice, setErrNotice] = useState('');
+
+  const [form, setForm] = useState({
+    name: '',
+    legalName: '',
+    gstEnabled: true,
+    gstin: '',
+    pan: '',
+    phone: '',
+    email: '',
+    website: '',
+    addressLine1: '',
+    city: '',
+    stateCode: '27',
+    pincode: '',
+    bankName: '',
+    bankAccountNumber: '',
+    bankIfsc: '',
+    bankBranch: '',
+    upiId: '',
+    invoicePrefix: 'INV',
+    creditNotePrefix: 'CN',
+    receiptPrefix: 'RCP',
+    financialYearRule: 'APRIL_MARCH' as 'APRIL_MARCH' | 'CALENDAR',
+    defaultDueDays: 15,
+    defaultTaxRate: 18,
+    taxInclusiveDefault: false,
+    roundOffEnabled: false,
+    invoiceTemplate: 'CLASSIC' as 'CLASSIC' | 'MODERN' | 'COMPACT',
+    defaultTerms: '',
+    defaultNotes: '',
+  });
+
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'MANAGER' | 'BILLING_STAFF' | 'ACCOUNTANT' | 'VIEWER'>('BILLING_STAFF');
+  const [devInviteToken, setDevInviteToken] = useState('');
+  const [privacyType, setPrivacyType] = useState<'DATA_EXPORT' | 'ACCOUNT_CLOSURE'>('DATA_EXPORT');
+  const [privacyReason, setPrivacyReason] = useState('');
+  const [mfaSetup, setMfaSetup] = useState<{ secretBase32: string; qrDataUrl: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+
+  const { data: settingsRes, isLoading } = useQuery({
+    queryKey: ['business-settings'],
+    queryFn: () =>
+      api.get<{
+        business: {
+          name: string;
+          legalName: string | null;
+          settings: typeof form & { logoPath: string | null };
+        };
+      }>('/business/settings'),
+  });
+
+  const isOwner = auth?.activeBusiness?.roleCode === 'OWNER';
+
+  const { data: staffData } = useQuery({
+    queryKey: ['staff-list'],
+    queryFn: () =>
+      api.get<{
+        memberships: Array<{
+          id: string;
+          status: string;
+          user: { id: string; name: string; email: string; lastLoginAt: string | null };
+          role: { code: string; name: string };
+        }>;
+        invitations: Array<{
+          id: string;
+          email: string;
+          expiresAt: string;
+          role: { code: string; name: string };
+        }>;
+      }>('/business/staff'),
+    enabled: isOwner && tab === 'staff',
+  });
+
+  const { data: privacyData } = useQuery({
+    queryKey: ['privacy-requests'],
+    queryFn: () =>
+      api.get<{
+        requests: Array<{
+          id: string;
+          type: string;
+          status: string;
+          reason: string;
+          exportStorageKey: string | null;
+          createdAt: string;
+        }>;
+      }>('/business/privacy-requests'),
+    enabled: isOwner && tab === 'security',
+  });
+
+  const { data: sessionsData } = useQuery({
+    queryKey: ['my-sessions'],
+    queryFn: () =>
+      api.get<{
+        sessions: Array<{
+          id: string;
+          ipAddress: string | null;
+          userAgent: string | null;
+          createdAt: string;
+          isCurrent: boolean;
+        }>;
+      }>('/auth/sessions'),
+    enabled: tab === 'security',
+  });
+
+  useEffect(() => {
+    if (settingsRes?.business) {
+      const b = settingsRes.business;
+      const s = b.settings;
+      setForm({
+        name: b.name || '',
+        legalName: b.legalName || '',
+        gstEnabled: s.gstEnabled,
+        gstin: s.gstin || '',
+        pan: s.pan || '',
+        phone: s.phone || '',
+        email: s.email || '',
+        website: s.website || '',
+        addressLine1: s.addressLine1 || '',
+        city: s.city || '',
+        stateCode: s.stateCode || '27',
+        pincode: s.pincode || '',
+        bankName: s.bankName || '',
+        bankAccountNumber: s.bankAccountNumber || '',
+        bankIfsc: s.bankIfsc || '',
+        bankBranch: s.bankBranch || '',
+        upiId: s.upiId || '',
+        invoicePrefix: s.invoicePrefix || 'INV',
+        creditNotePrefix: s.creditNotePrefix || 'CN',
+        receiptPrefix: s.receiptPrefix || 'RCP',
+        financialYearRule: s.financialYearRule || 'APRIL_MARCH',
+        defaultDueDays: Number(s.defaultDueDays ?? 15),
+        defaultTaxRate: Number(s.defaultTaxRate ?? 18),
+        taxInclusiveDefault: s.taxInclusiveDefault,
+        roundOffEnabled: s.roundOffEnabled,
+        invoiceTemplate: s.invoiceTemplate || 'CLASSIC',
+        defaultTerms: s.defaultTerms || '',
+        defaultNotes: s.defaultNotes || '',
+      });
+    }
+  }, [settingsRes]);
+
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      api.put('/business/settings', {
+        ...form,
+        gstin: form.gstin || null,
+        pan: form.pan || null,
+        bankIfsc: form.bankIfsc || null,
+        email: form.email || null,
+      }),
+    onSuccess: async () => {
+      setErrNotice('');
+      setSavedNotice('Business settings saved. Past issued invoices remain preserved.');
+      await refetchAuth();
+      qc.invalidateQueries({ queryKey: ['business-settings'] });
+      setTimeout(() => setSavedNotice(''), 4000);
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Save failed'),
+  });
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('logo', file);
+    try {
+      await api.post('/business/settings/logo', fd);
+      setSavedNotice('Business logo updated!');
+      await refetchAuth();
+      qc.invalidateQueries({ queryKey: ['business-settings'] });
+    } catch (err) {
+      setErrNotice(err instanceof Error ? err.message : 'Logo upload failed');
+    }
+  };
+
+  const inviteStaffMutation = useMutation({
+    mutationFn: () => api.post<{ devInviteToken?: string }>('/business/staff/invite', { email: inviteEmail, roleCode: inviteRole }),
+    onSuccess: (res) => {
+      setInviteEmail('');
+      if (res.devInviteToken) setDevInviteToken(res.devInviteToken);
+      qc.invalidateQueries({ queryKey: ['staff-list'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Invite failed'),
+  });
+
+  if (isLoading) return <LoadingPanel label="Loading business settings..." />;
+
+  const tabs: Array<[SettingsTab, string]> = [
+    ['profile', 'Profile & Logo'],
+    ['tax', 'GST & Numbering'],
+    ['bank', 'Bank & UPI'],
+    ['templates', 'Invoice Templates'],
+    ...(isOwner ? ([['staff', 'Staff & Roles']] as Array<[SettingsTab, string]>) : []),
+    ['security', 'Security & Privacy'],
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">Business Settings</h1>
+        <p className="mt-0.5 text-sm text-slate-500">
+          Configure company identity, GST numbering, templates, team access, and account security
+        </p>
+      </div>
+
+      {savedNotice && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+          <CheckCircle2 className="h-4 w-4" /> {savedNotice}
+        </div>
+      )}
+      {errNotice && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700">
+          {errNotice}
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {tabs.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setTab(k)}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === k
+                ? 'bg-[#0D1A33] text-white'
+                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {(tab === 'profile' || tab === 'tax' || tab === 'bank' || tab === 'templates') && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveMutation.mutate();
+          }}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+        >
+          {tab === 'profile' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  {settingsRes?.business.settings.logoPath ? (
+                    <img
+                      src={`/api/v1/business/settings/logo?t=${Date.now()}`}
+                      alt="Logo"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <span className="text-[10px] font-bold text-slate-400">NO LOGO</span>
+                  )}
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#0D1A33]">Company Logo</div>
+                  <p className="text-[11px] text-slate-500">PNG or JPEG up to 2 MB (shown on PDFs)</p>
+                  <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0D1A33] px-3 py-1.5 text-xs font-semibold text-white">
+                    <Upload className="h-3.5 w-3.5 text-[#FF6A2B]" /> Upload Logo
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={handleLogoUpload}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Trade Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Legal Name</label>
+                  <input
+                    type="text"
+                    value={form.legalName}
+                    onChange={(e) => setForm({ ...form, legalName: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Phone</label>
+                  <input
+                    type="text"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Business Email</label>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Address Line 1</label>
+                  <input
+                    type="text"
+                    value={form.addressLine1}
+                    onChange={(e) => setForm({ ...form, addressLine1: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">City</label>
+                    <input
+                      type="text"
+                      value={form.city}
+                      onChange={(e) => setForm({ ...form, city: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Pincode</label>
+                    <input
+                      type="text"
+                      value={form.pincode}
+                      onChange={(e) => setForm({ ...form, pincode: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Home State</label>
+                  <select
+                    value={form.stateCode}
+                    onChange={(e) => setForm({ ...form, stateCode: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    {INDIAN_STATES.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {s.code} - {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'tax' && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="col-span-full flex items-center gap-2 rounded-xl bg-slate-50 p-3 text-xs font-bold text-[#0D1A33]">
+                <input
+                  type="checkbox"
+                  checked={form.gstEnabled}
+                  onChange={(e) => setForm({ ...form, gstEnabled: e.target.checked })}
+                  className="h-4 w-4 accent-[#FF6A2B]"
+                />
+                Enable GST Mode (Calculates CGST/SGST & IGST on new invoices)
+              </label>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">GSTIN</label>
+                <input
+                  type="text"
+                  maxLength={15}
+                  value={form.gstin}
+                  onChange={(e) => {
+                    const v = e.target.value.toUpperCase();
+                    const detected = extractStateFromGstin(v);
+                    setForm({
+                      ...form,
+                      gstin: v,
+                      stateCode: detected ? detected.code : form.stateCode,
+                    });
+                  }}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">PAN</label>
+                <input
+                  type="text"
+                  maxLength={10}
+                  value={form.pan}
+                  onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Invoice Prefix</label>
+                <input
+                  type="text"
+                  value={form.invoicePrefix}
+                  onChange={(e) => setForm({ ...form, invoicePrefix: e.target.value.toUpperCase() })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Financial Year Rule</label>
+                <select
+                  value={form.financialYearRule}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      financialYearRule: e.target.value as 'APRIL_MARCH' | 'CALENDAR',
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="APRIL_MARCH">Indian FY (April – March)</option>
+                  <option value="CALENDAR">Calendar Year (Jan – Dec)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Default Due Days</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="365"
+                  value={form.defaultDueDays}
+                  onChange={(e) => setForm({ ...form, defaultDueDays: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex flex-col justify-center gap-2 pt-2 text-xs font-semibold text-[#0D1A33]">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={form.taxInclusiveDefault}
+                    onChange={(e) => setForm({ ...form, taxInclusiveDefault: e.target.checked })}
+                    className="h-4 w-4 accent-[#FF6A2B]"
+                  />
+                  Default to Tax-Inclusive Pricing
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={form.roundOffEnabled}
+                    onChange={(e) => setForm({ ...form, roundOffEnabled: e.target.checked })}
+                    className="h-4 w-4 accent-[#FF6A2B]"
+                  />
+                  Enable Automatic Round-Off on Invoices
+                </label>
+              </div>
+              <div className="col-span-full">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Default Invoice Terms & Conditions
+                </label>
+                <textarea
+                  rows={3}
+                  value={form.defaultTerms}
+                  onChange={(e) => setForm({ ...form, defaultTerms: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {tab === 'bank' && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Bank Name</label>
+                <input
+                  type="text"
+                  value={form.bankName}
+                  onChange={(e) => setForm({ ...form, bankName: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Account Number</label>
+                <input
+                  type="text"
+                  value={form.bankAccountNumber}
+                  onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">IFSC Code</label>
+                <input
+                  type="text"
+                  value={form.bankIfsc}
+                  onChange={(e) => setForm({ ...form, bankIfsc: e.target.value.toUpperCase() })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Branch</label>
+                <input
+                  type="text"
+                  value={form.bankBranch}
+                  onChange={(e) => setForm({ ...form, bankBranch: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700">UPI ID (Shown on Invoices)</label>
+                <input
+                  type="text"
+                  value={form.upiId}
+                  onChange={(e) => setForm({ ...form, upiId: e.target.value })}
+                  placeholder="yourbusiness@hdfcbank"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {tab === 'templates' && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {(
+                [
+                  ['CLASSIC', 'Classic Navy', 'Clean white header with crisp Sunset Orange rule.'],
+                  ['MODERN', 'Modern Executive', 'Full Midnight Navy header banner with bold accents.'],
+                  ['COMPACT', 'Compact Density', 'Tight line spacing ideal for multi-item bills.'],
+                ] as const
+              ).map(([tpl, title, desc]) => (
+                <button
+                  key={tpl}
+                  type="button"
+                  onClick={() => setForm({ ...form, invoiceTemplate: tpl })}
+                  className={`rounded-2xl border p-4 text-left transition ${
+                    form.invoiceTemplate === tpl
+                      ? 'border-[#FF6A2B] bg-orange-50/40 ring-2 ring-[#FF6A2B]/30'
+                      : 'border-slate-200 hover:border-[#8FB4E3]'
+                  }`}
+                >
+                  <div className="font-display text-sm font-bold text-[#0D1A33]">{title}</div>
+                  <p className="mt-1 text-xs text-slate-500">{desc}</p>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {isOwner && (
+            <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
+              <button
+                type="submit"
+                disabled={saveMutation.isPending}
+                className="rounded-xl bg-[#FF6A2B] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c]"
+              >
+                {saveMutation.isPending ? 'Saving...' : 'Save Settings'}
+              </button>
+            </div>
+          )}
+        </form>
+      )}
+
+      {/* Staff Tab */}
+      {tab === 'staff' && isOwner && (
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h3 className="font-display text-base font-bold text-[#0D1A33]">Invite Staff Member</h3>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                inviteStaffMutation.mutate();
+              }}
+              className="mt-3 flex flex-wrap gap-3"
+            >
+              <input
+                type="email"
+                required
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="staff@company.in"
+                className="min-w-60 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <select
+                value={inviteRole}
+                onChange={(e) =>
+                  setInviteRole(
+                    e.target.value as 'MANAGER' | 'BILLING_STAFF' | 'ACCOUNTANT' | 'VIEWER',
+                  )
+                }
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="MANAGER">Manager</option>
+                <option value="BILLING_STAFF">Billing Executive</option>
+                <option value="ACCOUNTANT">Accountant</option>
+                <option value="VIEWER">Read-Only Viewer</option>
+              </select>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white"
+              >
+                <UserPlus className="h-4 w-4" /> Send Invite
+              </button>
+            </form>
+            {devInviteToken && (
+              <div className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900">
+                Dev Invite Link Ready: <code>/accept-invite?token={devInviteToken}</code>
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
+                <tr>
+                  <th className="px-5 py-3">Member</th>
+                  <th className="px-5 py-3">Role</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Manage</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {staffData?.memberships.map((m) => (
+                  <tr key={m.id}>
+                    <td className="px-5 py-3.5">
+                      <div className="font-bold text-[#0D1A33]">{m.user.name}</div>
+                      <div className="text-[11px] text-slate-500">{m.user.email}</div>
+                    </td>
+                    <td className="px-5 py-3.5 font-semibold">{m.role.name}</td>
+                    <td className="px-5 py-3.5">
+                      <StatusBadge status={m.status} />
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      {m.role.code !== 'OWNER' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.patch(`/business/staff/${m.id}`, {
+                              status: m.status === 'ACTIVE' ? 'REVOKED' : 'ACTIVE',
+                            });
+                            qc.invalidateQueries({ queryKey: ['staff-list'] });
+                          }}
+                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                        >
+                          {m.status === 'ACTIVE' ? 'Revoke Access' : 'Restore Access'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Security & Privacy Tab */}
+      {tab === 'security' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h3 className="flex items-center gap-2 font-display text-base font-bold text-[#0D1A33]">
+              <ShieldCheck className="h-4 w-4 text-[#FF6A2B]" />
+              Two-Factor Authentication (TOTP)
+            </h3>
+            {auth?.user?.mfaEnabled ? (
+              <p className="mt-2 text-xs font-semibold text-emerald-700">
+                MFA is currently enabled on your account.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-3">
+                <p className="text-xs text-slate-600">
+                  Add an authenticator app for extra sign-in protection.
+                </p>
+                {!mfaSetup ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const s = await api.post<{ secretBase32: string; qrDataUrl: string }>(
+                        '/auth/mfa/setup',
+                        {},
+                      );
+                      setMfaSetup(s);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-[#FF6A2B]" /> Setup Authenticator MFA
+                  </button>
+                ) : (
+                  <div className="space-y-3 rounded-xl bg-slate-50 p-3">
+                    <img src={mfaSetup.qrDataUrl} alt="MFA QR" className="h-32 w-32 bg-white p-1" />
+                    <code className="block text-xs font-bold">{mfaSetup.secretBase32}</code>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={mfaCode}
+                        onChange={(e) => setMfaCode(e.target.value)}
+                        placeholder="6-digit code"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await api.post('/auth/mfa/enable', { code: mfaCode });
+                          await refetchAuth();
+                        }}
+                        className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white"
+                      >
+                        Enable MFA
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <h4 className="mt-6 text-xs font-bold uppercase text-slate-500">Active Sessions</h4>
+            <div className="mt-2 divide-y divide-slate-100 text-xs">
+              {sessionsData?.sessions.map((s) => (
+                <div key={s.id} className="flex items-center justify-between py-2">
+                  <div>
+                    <div className="font-semibold text-[#0D1A33]">
+                      {s.ipAddress} {s.isCurrent ? '(Current Device)' : ''}
+                    </div>
+                    <div className="max-w-xs truncate text-[11px] text-slate-400">{s.userAgent}</div>
+                  </div>
+                  {!s.isCurrent && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api.delete(`/auth/sessions/${s.id}`);
+                        qc.invalidateQueries({ queryKey: ['my-sessions'] });
+                      }}
+                      className="text-rose-600 hover:underline"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {isOwner && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+              <h3 className="font-display text-base font-bold text-[#0D1A33]">
+                Privacy, Data Export & Closure
+              </h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  await api.post('/business/privacy-requests', {
+                    type: privacyType,
+                    reason: privacyReason,
+                  });
+                  setPrivacyReason('');
+                  qc.invalidateQueries({ queryKey: ['privacy-requests'] });
+                }}
+                className="mt-3 space-y-3"
+              >
+                <select
+                  value={privacyType}
+                  onChange={(e) =>
+                    setPrivacyType(e.target.value as 'DATA_EXPORT' | 'ACCOUNT_CLOSURE')
+                  }
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="DATA_EXPORT">Request Full JSON Data Export</option>
+                  <option value="ACCOUNT_CLOSURE">Request Account Closure (Retention Review)</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  minLength={5}
+                  value={privacyReason}
+                  onChange={(e) => setPrivacyReason(e.target.value)}
+                  placeholder="Reason for request..."
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Submit Request
+                </button>
+              </form>
+
+              <div className="mt-4 divide-y divide-slate-100 text-xs">
+                {privacyData?.requests.map((r) => (
+                  <div key={r.id} className="flex items-center justify-between py-2.5">
+                    <div>
+                      <div className="font-bold text-[#0D1A33]">{r.type.replace(/_/g, ' ')}</div>
+                      <div className="text-[11px] text-slate-500">{r.reason}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={r.status} />
+                      {r.exportStorageKey && (
+                        <a
+                          href={`/api/v1/business/privacy-requests/${r.id}/download`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#FF6A2B] px-2.5 py-1 text-[11px] font-semibold text-white"
+                        >
+                          <Download className="h-3 w-3" /> JSON
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

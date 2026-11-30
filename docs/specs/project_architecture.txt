@@ -1,0 +1,42 @@
+VIORA BILLS WEBSITE
+│
+├── LAYER 1: USER PORTALS
+│   ├── User Portal
+│   │   ├── Authentication & Business Setup
+│   │   ├── Dashboard
+│   │   ├── Customer Management
+│   │   ├── Product & Service Management
+│   │   ├── Invoice Management
+│   │   ├── GST & Tax Calculations
+│   │   ├── Payment Tracking
+│   │   ├── PDF, Printing & Sharing
+│   │   ├── Sales Reports
+│   │   ├── Business Settings
+│   │   └── Support & Notifications
+│   │
+│   ├── Admin Portal
+│   │   ├── Authentication & Dashboard
+│   │   ├── User & Business Management
+│   │   ├── Account Review
+│   │   ├── Support Ticket Management
+│   │   ├── Platform Monitoring
+│   │   └── Activity Reports
+│   │
+│   └── Super Admin Portal
+│       ├── Global Dashboard
+│       ├── Admin Management
+│       ├── Roles & Permissions
+│       ├── Business Account Governance
+│       ├── Platform Configuration
+│       ├── Security & Audit Monitoring
+│       └── Global Analytics
+│
+├── LAYER 2: FRONTEND & DESIGN SYSTEM
+├── LAYER 3: SHARED APPLICATION SERVICES
+├── LAYER 4: CENTRAL BACKEND
+├── LAYER 5: DATABASE & STORAGE
+├── LAYER 6: EXTERNAL INTEGRATIONS
+├── LAYER 7: SECURITY & COMPLIANCE
+├── LAYER 8: INFRASTRUCTURE & DEPLOYMENT
+├── LAYER 9: TESTING & QUALITY ASSURANCE
+└── LAYER 10: FUTURE EXPANSION

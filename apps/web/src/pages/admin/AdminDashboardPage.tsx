@@ -1,0 +1,120 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { Activity, Building2, HelpCircle, ShieldAlert, Users } from 'lucide-react';
+import { api } from '../../lib/api';
+import { LoadingPanel, StatCard } from '../../components/ui';
+
+export function AdminDashboardPage() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin-dashboard'],
+    queryFn: () =>
+      api.get<{
+        kpis: {
+          activeBusinesses: number;
+          suspendedBusinesses: number;
+          activeUsers: number;
+          pendingUsers: number;
+          openTickets: number;
+          escalatedTickets: number;
+          failedJobs: number;
+          pendingApprovals: number;
+        };
+        recentAudits: Array<{
+          id: string;
+          action: string;
+          actorEmail: string | null;
+          resourceType: string;
+          createdAt: string;
+        }>;
+      }>('/admin/dashboard'),
+  });
+
+  if (isLoading || !data) return <LoadingPanel label="Loading operations dashboard..." />;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-[#0D1A33]">
+            Platform Operations Dashboard
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            Account onboarding health, support backlog, and delivery jobs (routine tenant revenue hidden)
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link
+            to="/admin/tickets"
+            className="rounded-xl bg-[#FF6A2B] px-4 py-2 text-xs font-semibold text-white"
+          >
+            Triage Tickets ({data.kpis.openTickets + data.kpis.escalatedTickets})
+          </Link>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          title="Active Businesses"
+          value={data.kpis.activeBusinesses}
+          subtitle={`${data.kpis.suspendedBusinesses} suspended`}
+          icon={<Building2 className="h-5 w-5 text-[#0D1A33]" />}
+          accent="navy"
+        />
+        <StatCard
+          title="Active Users"
+          value={data.kpis.activeUsers}
+          subtitle={`${data.kpis.pendingUsers} pending verification`}
+          icon={<Users className="h-5 w-5 text-[#8FB4E3]" />}
+          accent="blue"
+        />
+        <StatCard
+          title="Ticket Backlog"
+          value={data.kpis.openTickets}
+          subtitle={`${data.kpis.escalatedTickets} escalated to Super Admin`}
+          icon={<HelpCircle className="h-5 w-5 text-[#FF6A2B]" />}
+          accent="orange"
+        />
+        <StatCard
+          title="Failed Outbox Jobs"
+          value={data.kpis.failedJobs}
+          subtitle={`${data.kpis.pendingApprovals} governance requests pending`}
+          icon={<ShieldAlert className="h-5 w-5 text-rose-600" />}
+          accent={data.kpis.failedJobs > 0 ? 'rose' : 'emerald'}
+        />
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="flex items-center gap-2 border-b border-slate-100 px-6 py-4">
+          <Activity className="h-4 w-4 text-[#FF6A2B]" />
+          <h2 className="font-display text-base font-bold text-[#0D1A33]">
+            Recent Operations Audit Log
+          </h2>
+        </div>
+        <table className="w-full text-left text-xs">
+          <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
+            <tr>
+              <th className="px-6 py-3">Action</th>
+              <th className="px-6 py-3">Actor</th>
+              <th className="px-6 py-3">Resource</th>
+              <th className="px-6 py-3 text-right">Timestamp</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {data.recentAudits.map((ev) => (
+              <tr key={ev.id}>
+                <td className="px-6 py-3 font-bold text-[#0D1A33]">
+                  {ev.action.replace(/_/g, ' ')}
+                </td>
+                <td className="px-6 py-3 text-slate-600">{ev.actorEmail || '-'}</td>
+                <td className="px-6 py-3 text-slate-500">{ev.resourceType}</td>
+                <td className="px-6 py-3 text-right text-slate-400">
+                  {new Date(ev.createdAt).toLocaleString('en-IN')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

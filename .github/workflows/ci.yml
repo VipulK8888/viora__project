@@ -1,0 +1,56 @@
+name: Viora Bills CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: viora
+          POSTGRES_PASSWORD: viora_dev_pass
+          POSTGRES_DB: viora_bills_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://viora:viora_dev_pass@localhost:5432/viora_bills_test?schema=public
+      TEST_DATABASE_URL: postgresql://viora:viora_dev_pass@localhost:5432/viora_bills_test?schema=public
+      SESSION_SECRET: ci-session-secret-must-be-at-least-32-chars-long
+      MFA_ENCRYPTION_KEY: ci-mfa-encryption-key-32-bytes-ok
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client and push schema
+        run: |
+          npm run db:generate
+          npx prisma db push --schema=apps/api/prisma/schema.prisma
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Run shared financial & API integration tests
+        run: npm test
+
+      - name: Build production bundles
+        run: npm run build
