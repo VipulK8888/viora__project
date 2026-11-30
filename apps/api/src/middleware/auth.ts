@@ -7,6 +7,7 @@ import {
   type PermissionCode,
   type PlatformRoleType,
 } from '@viora/shared';
+import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 import { sha256 } from '../lib/crypto.js';
 import { AppError } from './errorHandler.js';
@@ -138,6 +139,7 @@ export function requirePortal(allowedRoles: PlatformRoleType[]) {
       return next(new AppError(403, 'FORBIDDEN', 'You do not have access to this portal'));
     }
     if (
+      env.ENABLE_MFA &&
       (req.auth.platformRole === 'ADMIN' || req.auth.platformRole === 'SUPER_ADMIN') &&
       !req.auth.mfaVerifiedAt
     ) {

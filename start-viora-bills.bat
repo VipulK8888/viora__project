@@ -79,8 +79,8 @@ echo.
 echo   Demo Accounts:
 echo     Business Owner : owner@nashiktraders.in / VioraUser@123
 echo     Billing Staff  : billing@nashiktraders.in / VioraUser@123
-echo     Platform Admin : admin@viorabills.in / VioraAdmin@123 ^(MFA enforced^)
-echo     Super Admin    : superadmin@viorabills.in / VioraSuper@123 ^(MFA enforced^)
+echo     Platform Admin : admin@viorabills.in / VioraAdmin@123
+echo     Super Admin    : superadmin@viorabills.in / VioraSuper@123
 echo.
 echo   API Swagger Docs : http://localhost:4000/api/v1/docs
 echo   Web Portal URL   : http://localhost:%WEB_PORT%/

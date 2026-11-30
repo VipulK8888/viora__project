@@ -103,6 +103,7 @@ authRouter.get('/public-config', async (_req, res, next) => {
     const flags = await getCachedFeatureFlags();
     res.json({
       enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
+      enableMfa: env.ENABLE_MFA,
       enablePublicRegistration: flags.enablePublicRegistration !== false,
       maintenanceMode: flags.maintenanceMode === true,
     });
@@ -297,23 +298,25 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
     }
 
     const isPrivileged = user.platformRole === 'ADMIN' || user.platformRole === 'SUPER_ADMIN';
-    let mfaVerifiedAt: Date | null = null;
+    let mfaVerifiedAt: Date | null = isPrivileged && !env.ENABLE_MFA ? new Date() : null;
     let mfaRequired = false;
     let mfaSetupRequired = false;
 
-    if (user.mfaEnabled && user.mfaSecretEncrypted) {
-      if (input.mfaCode) {
-        const secret = decryptSecret(user.mfaSecretEncrypted);
-        if (!verifyTotpCode(secret, input.mfaCode)) {
-          throw new AppError(401, 'INVALID_MFA_CODE', 'Invalid 6-digit authenticator code');
+    if (env.ENABLE_MFA) {
+      if (user.mfaEnabled && user.mfaSecretEncrypted) {
+        if (input.mfaCode) {
+          const secret = decryptSecret(user.mfaSecretEncrypted);
+          if (!verifyTotpCode(secret, input.mfaCode)) {
+            throw new AppError(401, 'INVALID_MFA_CODE', 'Invalid 6-digit authenticator code');
+          }
+          mfaVerifiedAt = new Date();
+        } else {
+          mfaRequired = true;
         }
-        mfaVerifiedAt = new Date();
-      } else {
+      } else if (isPrivileged) {
         mfaRequired = true;
+        mfaSetupRequired = true;
       }
-    } else if (isPrivileged) {
-      mfaRequired = true;
-      mfaSetupRequired = true;
     }
 
     const defaultBusinessId = user.memberships[0]?.businessId ?? null;
@@ -734,6 +737,7 @@ authRouter.get('/me', async (req, res, next) => {
         authenticated: false,
         publicConfig: {
           enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
+          enableMfa: env.ENABLE_MFA,
           enablePublicRegistration: flags.enablePublicRegistration !== false,
           maintenanceMode: flags.maintenanceMode === true,
         },
@@ -761,6 +765,7 @@ authRouter.get('/me', async (req, res, next) => {
         authenticated: false,
         publicConfig: {
           enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
+          enableMfa: env.ENABLE_MFA,
           enablePublicRegistration: flags.enablePublicRegistration !== false,
           maintenanceMode: flags.maintenanceMode === true,
         },
@@ -794,10 +799,12 @@ authRouter.get('/me', async (req, res, next) => {
     res.json({
       authenticated: true,
       csrfToken: session.csrfToken,
-      mfaRequired: isPrivileged
-        ? !session.mfaVerifiedAt
-        : session.user.mfaEnabled && !session.mfaVerifiedAt,
-      mfaSetupRequired: isPrivileged && !session.user.mfaEnabled,
+      mfaRequired: env.ENABLE_MFA
+        ? isPrivileged
+          ? !session.mfaVerifiedAt
+          : session.user.mfaEnabled && !session.mfaVerifiedAt
+        : false,
+      mfaSetupRequired: env.ENABLE_MFA && isPrivileged && !session.user.mfaEnabled,
       user: {
         id: session.user.id,
         name: session.user.name,
@@ -826,6 +833,7 @@ authRouter.get('/me', async (req, res, next) => {
       unreadNotifications,
       publicConfig: {
         enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
+        enableMfa: env.ENABLE_MFA,
         enablePublicRegistration: flags.enablePublicRegistration !== false,
         maintenanceMode: flags.maintenanceMode === true,
       },

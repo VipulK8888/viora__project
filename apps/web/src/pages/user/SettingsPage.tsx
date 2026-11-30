@@ -678,57 +678,63 @@ export function SettingsPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <h3 className="flex items-center gap-2 font-display text-base font-bold text-[#0D1A33]">
               <ShieldCheck className="h-4 w-4 text-[#FF6A2B]" />
-              Two-Factor Authentication (TOTP)
+              Account Security & Sessions
             </h3>
-            {auth?.user?.mfaEnabled ? (
-              <p className="mt-2 text-xs font-semibold text-emerald-700">
-                MFA is currently enabled on your account.
-              </p>
-            ) : (
-              <div className="mt-3 space-y-3">
-                <p className="text-xs text-slate-600">
-                  Add an authenticator app for extra sign-in protection.
+            {auth?.publicConfig?.enableMfa ? (
+              auth?.user?.mfaEnabled ? (
+                <p className="mt-2 text-xs font-semibold text-emerald-700">
+                  Two-Factor Authentication (TOTP) is enabled on your account.
                 </p>
-                {!mfaSetup ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const s = await api.post<{ secretBase32: string; qrDataUrl: string }>(
-                        '/auth/mfa/setup',
-                        {},
-                      );
-                      setMfaSetup(s);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white"
-                  >
-                    <KeyRound className="h-3.5 w-3.5 text-[#FF6A2B]" /> Setup Authenticator MFA
-                  </button>
-                ) : (
-                  <div className="space-y-3 rounded-xl bg-slate-50 p-3">
-                    <img src={mfaSetup.qrDataUrl} alt="MFA QR" className="h-32 w-32 bg-white p-1" />
-                    <code className="block text-xs font-bold">{mfaSetup.secretBase32}</code>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={mfaCode}
-                        onChange={(e) => setMfaCode(e.target.value)}
-                        placeholder="6-digit code"
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await api.post('/auth/mfa/enable', { code: mfaCode });
-                          await refetchAuth();
-                        }}
-                        className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white"
-                      >
-                        Enable MFA
-                      </button>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs text-slate-600">
+                    Add an authenticator app for extra sign-in protection.
+                  </p>
+                  {!mfaSetup ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const s = await api.post<{ secretBase32: string; qrDataUrl: string }>(
+                          '/auth/mfa/setup',
+                          {},
+                        );
+                        setMfaSetup(s);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white"
+                    >
+                      <KeyRound className="h-3.5 w-3.5 text-[#FF6A2B]" /> Setup Authenticator MFA
+                    </button>
+                  ) : (
+                    <div className="space-y-3 rounded-xl bg-slate-50 p-3">
+                      <img src={mfaSetup.qrDataUrl} alt="MFA QR" className="h-32 w-32 bg-white p-1" />
+                      <code className="block text-xs font-bold">{mfaSetup.secretBase32}</code>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={mfaCode}
+                          onChange={(e) => setMfaCode(e.target.value)}
+                          placeholder="6-digit code"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await api.post('/auth/mfa/enable', { code: mfaCode });
+                            await refetchAuth();
+                          }}
+                          className="rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white"
+                        >
+                          Enable MFA
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )
+            ) : (
+              <p className="mt-2 text-xs text-slate-600">
+                Email and password authentication is active. Manage your active login sessions below.
+              </p>
             )}
 
             <h4 className="mt-6 text-xs font-bold uppercase text-slate-500">Active Sessions</h4>

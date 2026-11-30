@@ -44,6 +44,10 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v !== undefined ? v === 'true' : !isProd)),
+  ENABLE_MFA: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
 });
 
 export const env = envSchema.parse(process.env);

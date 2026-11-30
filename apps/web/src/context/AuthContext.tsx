@@ -40,6 +40,7 @@ export interface AuthMeResponse {
   authenticated: boolean;
   publicConfig?: {
     enableDemoQuickfill: boolean;
+    enableMfa?: boolean;
     enablePublicRegistration: boolean;
     maintenanceMode: boolean;
   };

@@ -355,34 +355,17 @@ describe('Viora Bills API Integration & Security Suite', () => {
     expect((await tenant2.get('/api/v1/superadmin/dashboard')).status).toBe(403);
   });
 
-  it('enforces MFA on Admin & Super Admin, time-limited support access, and session revocation on suspension', async () => {
+  it('enforces portal boundaries, time-limited support access, and session revocation on suspension with email-password auth', async () => {
     const adminAgent = request.agent(app);
     const adminLogin = await adminAgent.post('/api/v1/auth/login').send({
       email: 'admin@viorabills.in',
       password: 'VioraAdmin@123',
     });
     expect(adminLogin.status).toBe(200);
-    expect(adminLogin.body.mfaRequired).toBe(true);
+    expect(adminLogin.body.mfaRequired).toBe(false);
     const adminCsrf = adminLogin.body.csrfToken as string;
 
-    // Blocked before completing MFA
-    expect((await adminAgent.get('/api/v1/admin/dashboard')).status).toBe(403);
-
-    // Setup & enable MFA with TOTP
-    const setupRes = await adminAgent
-      .post('/api/v1/auth/mfa/setup')
-      .set('X-CSRF-Token', adminCsrf)
-      .send({});
-    expect(setupRes.status).toBe(200);
-    const adminCode = generateCurrentTotpCode(setupRes.body.secretBase32);
-
-    const enableRes = await adminAgent
-      .post('/api/v1/auth/mfa/enable')
-      .set('X-CSRF-Token', adminCsrf)
-      .send({ code: adminCode });
-    expect(enableRes.status).toBe(200);
-
-    // Now Admin can read dashboard & business metadata
+    // Admin can read dashboard & business metadata directly after email/password login
     const adminDash = await adminAgent.get('/api/v1/admin/dashboard');
     expect(adminDash.status).toBe(200);
 
@@ -416,22 +399,15 @@ describe('Viora Bills API Integration & Security Suite', () => {
     });
     expect((await tenant2.get('/api/v1/invoices')).status).toBe(200);
 
-    // Super Admin logs in + completes MFA + approves suspension
+    // Super Admin logs in with email/password and approves suspension
     const saAgent = request.agent(app);
     const saLogin = await saAgent.post('/api/v1/auth/login').send({
       email: 'superadmin@viorabills.in',
       password: 'VioraSuper@123',
     });
+    expect(saLogin.status).toBe(200);
+    expect(saLogin.body.mfaRequired).toBe(false);
     const saCsrf = saLogin.body.csrfToken as string;
-    const saSetup = await saAgent
-      .post('/api/v1/auth/mfa/setup')
-      .set('X-CSRF-Token', saCsrf)
-      .send({});
-    const saCode = generateCurrentTotpCode(saSetup.body.secretBase32);
-    await saAgent
-      .post('/api/v1/auth/mfa/enable')
-      .set('X-CSRF-Token', saCsrf)
-      .send({ code: saCode });
 
     const approveRes = await saAgent
       .post(`/api/v1/superadmin/access-requests/${reqSusp.body.request.id}/decide`)
@@ -508,16 +484,8 @@ describe('Viora Bills API Integration & Security Suite', () => {
       email: 'admin@viorabills.in',
       password: 'VioraAdmin@123',
     });
+    expect(adminLogin.status).toBe(200);
     const adminCsrf = adminLogin.body.csrfToken as string;
-    const adminUser = await prisma.user.findUniqueOrThrow({
-      where: { email: 'admin@viorabills.in' },
-    });
-    const { decryptSecret } = await import('../src/lib/crypto.js');
-    const code = generateCurrentTotpCode(decryptSecret(adminUser.mfaSecretEncrypted!));
-    await adminAgent
-      .post('/api/v1/auth/mfa/verify')
-      .set('X-CSRF-Token', adminCsrf)
-      .send({ code });
 
     const replyRes = await adminAgent
       .post(`/api/v1/admin/tickets/${tktRes.body.ticket.id}/reply`)

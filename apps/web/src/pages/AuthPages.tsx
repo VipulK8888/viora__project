@@ -87,9 +87,11 @@ export function LoginPage() {
   const { data: fetchedConfig } = useQuery({
     queryKey: ['public-config'],
     queryFn: () =>
-      api.get<{ enableDemoQuickfill: boolean; enablePublicRegistration: boolean }>(
-        '/auth/public-config',
-      ),
+      api.get<{
+        enableDemoQuickfill: boolean;
+        enableMfa?: boolean;
+        enablePublicRegistration: boolean;
+      }>('/auth/public-config'),
     enabled: !auth?.publicConfig,
     staleTime: 300_000,
   });
@@ -244,7 +246,9 @@ export function LoginPage() {
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
             >
               Platform Admin
-              <div className="font-normal text-slate-500">MFA Enforced</div>
+              <div className="font-normal text-slate-500">
+                {pubConfig?.enableMfa ? 'MFA Enforced' : 'Operations Portal'}
+              </div>
             </button>
             <button
               type="button"
@@ -252,7 +256,9 @@ export function LoginPage() {
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#0D1A33] hover:border-[#FF6A2B]"
             >
               Super Admin
-              <div className="font-normal text-slate-500">Governance + MFA</div>
+              <div className="font-normal text-slate-500">
+                {pubConfig?.enableMfa ? 'Governance + MFA' : 'Governance Portal'}
+              </div>
             </button>
           </div>
         </div>
