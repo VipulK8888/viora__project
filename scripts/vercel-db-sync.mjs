@@ -1,19 +1,55 @@
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 if (!process.env.DATABASE_URL) {
   console.log('[vercel-db-sync] DATABASE_URL not set; skipping database migrations.');
   process.exit(0);
 }
 
+const SCHEMA_ARG = '--schema=apps/api/prisma/schema.prisma';
+const BASELINE_MIGRATION = '20261130000000_baseline';
+const prismaCli = path.resolve(process.cwd(), 'node_modules/prisma/build/index.js');
+
+function runPrisma(args) {
+  const res = spawnSync(process.execPath, [prismaCli, ...args], {
+    encoding: 'utf8',
+    env: process.env,
+  });
+  if (res.stdout) process.stdout.write(res.stdout);
+  if (res.stderr) process.stderr.write(res.stderr);
+  return {
+    status: res.status ?? 1,
+    output: `${res.stdout ?? ''}\n${res.stderr ?? ''}`,
+  };
+}
+
 try {
   console.log('[vercel-db-sync] Applying versioned PostgreSQL migrations...');
-  const prismaCli = path.resolve(process.cwd(), 'node_modules/prisma/build/index.js');
-  execFileSync(
-    process.execPath,
-    [prismaCli, 'migrate', 'deploy', '--schema=apps/api/prisma/schema.prisma'],
-    { stdio: 'inherit' },
-  );
+  let result = runPrisma(['migrate', 'deploy', SCHEMA_ARG]);
+
+  if (result.status !== 0 && result.output.includes('P3005')) {
+    console.warn(
+      `[vercel-db-sync] Non-empty unbaselined database detected (P3005). Recording ${BASELINE_MIGRATION} as applied...`,
+    );
+    const resolveRes = runPrisma(['migrate', 'resolve', '--applied', BASELINE_MIGRATION, SCHEMA_ARG]);
+    if (resolveRes.status !== 0) {
+      throw new Error(`Baseline resolve exited with status ${resolveRes.status}`);
+    }
+
+    result = runPrisma(['migrate', 'deploy', SCHEMA_ARG]);
+    if (result.status !== 0) {
+      throw new Error(`Prisma migrate deploy after baseline exited with status ${result.status}`);
+    }
+
+    // Backfill any additive pre-baseline schema drift on legacy DBs safely (never drops data)
+    console.log('[vercel-db-sync] Verifying additive schema parity...');
+    const pushRes = runPrisma(['db', 'push', SCHEMA_ARG, '--skip-generate']);
+    if (pushRes.status !== 0) {
+      throw new Error(`Prisma db push parity check exited with status ${pushRes.status}`);
+    }
+  } else if (result.status !== 0) {
+    throw new Error(`Prisma migrate deploy exited with status ${result.status}`);
+  }
 
   if (process.env.VERCEL_AUTO_SEED === 'true') {
     const isProdEnv =
