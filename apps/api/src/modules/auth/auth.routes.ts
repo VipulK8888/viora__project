@@ -399,7 +399,7 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
     }
 
     const isPrivileged = user.platformRole === 'ADMIN' || user.platformRole === 'SUPER_ADMIN';
-    let mfaVerifiedAt: Date | null = isPrivileged && !env.ENABLE_MFA ? new Date() : null;
+    let mfaVerifiedAt: Date | null = !env.ENABLE_MFA ? new Date() : null;
     let mfaRequired = false;
     let mfaSetupRequired = false;
 

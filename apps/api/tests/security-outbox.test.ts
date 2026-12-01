@@ -123,16 +123,15 @@ describe('Security, MFA, Outbox & Financial Regressions', () => {
       }),
     ).toThrow(/non-placeholder secret/);
 
-    // Disabled MFA in production
-    expect(() =>
-      parseEnv({
-        NODE_ENV: 'production',
-        DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
-        SESSION_SECRET: 'prod-session-secret-entropy-1234567890',
-        MFA_ENCRYPTION_KEY: 'prod-mfa-encryption-entropy-1234567890',
-        ENABLE_MFA: 'false',
-      }),
-    ).toThrow(/ENABLE_MFA cannot be disabled in production/);
+    // Email/password login without MFA prompt is allowed in production by default or when ENABLE_MFA=false
+    const prodNoMfaEnv = parseEnv({
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+      SESSION_SECRET: 'prod-session-secret-entropy-1234567890',
+      MFA_ENCRYPTION_KEY: 'prod-mfa-encryption-entropy-1234567890',
+      ENABLE_MFA: 'false',
+    });
+    expect(prodNoMfaEnv.ENABLE_MFA).toBe(false);
 
     // Insecure cookies in production
     expect(() =>
@@ -145,7 +144,7 @@ describe('Security, MFA, Outbox & Financial Regressions', () => {
       }),
     ).toThrow(/COOKIE_SECURE cannot be disabled in production/);
 
-    // Valid production config forces ENABLE_DEMO_QUICKFILL=false and ENABLE_MFA=true
+    // Valid production config forces ENABLE_DEMO_QUICKFILL=false and keeps ENABLE_MFA off unless explicitly enabled
     const prodEnv = parseEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
@@ -155,9 +154,18 @@ describe('Security, MFA, Outbox & Financial Regressions', () => {
       MAIL_DRIVER: 'outbox',
     });
 
-    expect(prodEnv.ENABLE_MFA).toBe(true);
+    expect(prodEnv.ENABLE_MFA).toBe(false);
     expect(prodEnv.COOKIE_SECURE).toBe(true);
     expect(prodEnv.ENABLE_DEMO_QUICKFILL).toBe(false);
+    expect(
+      parseEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+        SESSION_SECRET: 'prod-session-secret-entropy-1234567890',
+        MFA_ENCRYPTION_KEY: 'prod-mfa-encryption-entropy-1234567890',
+        ENABLE_MFA: 'true',
+      }).ENABLE_MFA,
+    ).toBe(true);
     expect(
       shouldExposeOutboxPreviewToken({
         NODE_ENV: 'production',
@@ -296,6 +304,17 @@ describe('Security, MFA, Outbox & Financial Regressions', () => {
       const updatedUser = await prisma.user.findUniqueOrThrow({ where: { id: testUserId } });
       expect(updatedUser.mfaEnabled).toBe(true);
       expect(decryptSecret(updatedUser.mfaSecretEncrypted!)).toBe(startRotate.body.secretBase32);
+
+      // Even if user already enrolled MFA in DB, disabling ENABLE_MFA skips any 6-digit prompt
+      (env as { ENABLE_MFA: boolean }).ENABLE_MFA = false;
+      const noMfaAgent = request.agent(app);
+      const loginNoMfa = await noMfaAgent
+        .post('/api/v1/auth/login')
+        .send({ email: testEmail, password: testPassword });
+      expect(loginNoMfa.status).toBe(200);
+      expect(loginNoMfa.body.mfaRequired).toBe(false);
+      expect(loginNoMfa.body.mfaSetupRequired).toBe(false);
+      expect((await noMfaAgent.get('/api/v1/business/settings')).status).toBe(200);
 
       await prisma.user.update({
         where: { id: testUserId },

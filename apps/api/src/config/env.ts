@@ -84,13 +84,6 @@ const envSchema = z
           message: 'MFA_ENCRYPTION_KEY must be a non-placeholder secret in production',
         });
       }
-      if (data.ENABLE_MFA === false) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['ENABLE_MFA'],
-          message: 'ENABLE_MFA cannot be disabled in production',
-        });
-      }
       if (data.COOKIE_SECURE === false) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -106,7 +99,7 @@ const envSchema = z
       ...data,
       COOKIE_SECURE: data.COOKIE_SECURE ?? prod,
       ENABLE_DEMO_QUICKFILL: prod ? false : (data.ENABLE_DEMO_QUICKFILL ?? true),
-      ENABLE_MFA: data.ENABLE_MFA ?? prod,
+      ENABLE_MFA: data.ENABLE_MFA ?? false,
       SESSION_SECRET: data.SESSION_SECRET ?? DEV_SESSION_SECRET_FALLBACK,
       MFA_ENCRYPTION_KEY: data.MFA_ENCRYPTION_KEY ?? DEV_MFA_KEY_FALLBACK,
     };
