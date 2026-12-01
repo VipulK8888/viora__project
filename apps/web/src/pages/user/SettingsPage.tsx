@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { INDIAN_STATES, extractStateFromGstin } from '@viora/shared';
 import {
   CheckCircle2,
+  Crown,
   Download,
   KeyRound,
+  QrCode,
   ShieldCheck,
   Trash2,
   Upload,
@@ -12,17 +15,25 @@ import {
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { LoadingPanel, PageEnter, StatusBadge } from '../../components/ui';
+import { LoadingPanel, Money, PageEnter, StatusBadge } from '../../components/ui';
 
-type SettingsTab = 'profile' | 'tax' | 'bank' | 'templates' | 'staff' | 'security';
+type SettingsTab = 'profile' | 'tax' | 'bank' | 'templates' | 'staff' | 'subscription' | 'security';
 
 export function SettingsPage() {
   const { auth, refetchAuth } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<SettingsTab>('profile');
+  const [searchParams] = useSearchParams();
+  const initialTab = (searchParams.get('tab') as SettingsTab | null) || 'profile';
+  const [tab, setTab] = useState<SettingsTab>(
+    ['profile', 'tax', 'bank', 'templates', 'staff', 'subscription', 'security'].includes(initialTab)
+      ? initialTab
+      : 'profile',
+  );
   const [savedNotice, setSavedNotice] = useState('');
   const [errNotice, setErrNotice] = useState('');
   const [logoVersion, setLogoVersion] = useState(0);
+  const [utrRef, setUtrRef] = useState('');
+  const [subNotes, setSubNotes] = useState('');
   const [reEnrollData, setReEnrollData] = useState<{
     reEnrollToken: string;
     secretBase32: string;
@@ -298,6 +309,53 @@ export function SettingsPage() {
     onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Privacy request failed'),
   });
 
+  const { data: subData } = useQuery({
+    queryKey: ['business-subscription'],
+    queryFn: () =>
+      api.get<{
+        subscription: {
+          plan: 'FREE' | 'PAID';
+          expiresAt: string | null;
+          issuedToday: number;
+          dailyLimit: number | null;
+          remainingToday: number | null;
+        };
+        offer: {
+          planName: string;
+          priceInr: string;
+          durationDays: number;
+          upiId: string | null;
+          hasQrCode: boolean;
+        };
+        payments: Array<{
+          id: string;
+          amount: string;
+          durationDays: number;
+          utrReference: string;
+          status: string;
+          reviewNote: string | null;
+          createdAt: string;
+        }>;
+      }>('/business/subscription'),
+    enabled: tab === 'subscription',
+  });
+
+  const submitSubPaymentMutation = useMutation({
+    mutationFn: () =>
+      api.post('/business/subscription/payments', {
+        utrReference: utrRef,
+        notes: subNotes || null,
+      }),
+    onSuccess: () => {
+      setErrNotice('');
+      setUtrRef('');
+      setSubNotes('');
+      setSavedNotice('Payment reference submitted! Admin will verify and activate your Paid plan.');
+      qc.invalidateQueries({ queryKey: ['business-subscription'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Submission failed'),
+  });
+
   if (isLoading) return <LoadingPanel label="Loading business settings..." />;
 
   const tabs: Array<[SettingsTab, string]> = [
@@ -306,6 +364,7 @@ export function SettingsPage() {
     ['bank', 'Bank & UPI'],
     ['templates', 'Invoice Templates'],
     ...(isOwner ? ([['staff', 'Staff & Roles']] as Array<[SettingsTab, string]>) : []),
+    ['subscription', 'Plan & Subscription'],
     ['security', 'Security & Privacy'],
   ];
 
@@ -834,6 +893,160 @@ export function SettingsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Plan & Subscription Tab */}
+      {tab === 'subscription' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 font-display text-base font-bold text-[#0D1A33]">
+                <Crown className="h-4 w-4 text-[#FF6A2B]" /> Current Plan & Daily Quota
+              </h3>
+              <StatusBadge
+                status={subData?.subscription.plan === 'PAID' ? 'APPROVED' : 'DRAFT'}
+                label={subData?.subscription.plan || 'FREE'}
+              />
+            </div>
+
+            {subData ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
+                {subData.subscription.plan === 'PAID' ? (
+                  <p className="font-semibold text-emerald-700">
+                    Unlimited daily bills active
+                    {subData.subscription.expiresAt
+                      ? ` until ${new Date(subData.subscription.expiresAt).toLocaleDateString('en-IN')}`
+                      : ''}
+                    .
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    <p className="font-semibold text-[#0D1A33]">
+                      Free Plan: {subData.subscription.issuedToday} / {subData.subscription.dailyLimit} bills issued today
+                    </p>
+                    <p className="text-slate-500">
+                      Remaining today: <strong>{subData.subscription.remainingToday}</strong> bills. Upgrade to{' '}
+                      <strong>{subData.offer.planName}</strong> for unlimited daily bills.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <LoadingPanel label="Loading subscription details..." />
+            )}
+
+            {subData?.payments && subData.payments.length > 0 && (
+              <div>
+                <h4 className="mb-2 text-xs font-bold uppercase text-slate-500">
+                  Subscription Payment History
+                </h4>
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
+                  {subData.payments.map((p) => (
+                    <div key={p.id} className="flex items-center justify-between px-3 py-2.5">
+                      <div>
+                        <div className="font-semibold text-[#0D1A33]">
+                          <Money value={p.amount} /> • UTR: <span className="font-mono">{p.utrReference}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {new Date(p.createdAt).toLocaleDateString('en-IN')}
+                          {p.reviewNote ? ` • ${p.reviewNote}` : ''}
+                        </div>
+                      </div>
+                      <StatusBadge
+                        status={p.status === 'VERIFIED' ? 'APPROVED' : p.status}
+                        label={p.status}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h3 className="flex items-center gap-2 font-display text-base font-bold text-[#0D1A33]">
+              <QrCode className="h-4 w-4 text-[#FF6A2B]" /> Upgrade to {subData?.offer.planName || 'Viora Pro'}
+            </h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Scan the official Viora payment QR below, complete payment, and submit your UTR reference for Admin verification.
+            </p>
+
+            {subData && (
+              <div className="mt-4 flex flex-col items-center rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+                <div className="text-lg font-bold text-[#0D1A33]">
+                  <Money value={subData.offer.priceInr} />{' '}
+                  <span className="text-xs font-normal text-slate-500">
+                    / {subData.offer.durationDays} days (Unlimited bills)
+                  </span>
+                </div>
+                {subData.offer.upiId && (
+                  <div className="mt-1 text-xs font-medium text-slate-600">
+                    UPI ID: <code className="font-bold text-[#0D1A33]">{subData.offer.upiId}</code>
+                  </div>
+                )}
+                {subData.offer.hasQrCode ? (
+                  <img
+                    src="/api/v1/business/subscription/qr"
+                    alt="Subscription Payment QR Code"
+                    className="mt-3 h-48 w-48 rounded-xl border border-slate-200 bg-white object-contain p-2 shadow-xs"
+                  />
+                ) : (
+                  <div className="mt-3 flex h-40 w-40 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-400">
+                    Payment QR not yet configured by Super Admin
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isOwner && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitSubPaymentMutation.mutate();
+                }}
+                className="mt-4 space-y-3"
+              >
+                <div>
+                  <label htmlFor="sub-utr" className="block text-xs font-semibold text-slate-700">
+                    UTR / Transaction Reference *
+                  </label>
+                  <input
+                    id="sub-utr"
+                    type="text"
+                    required
+                    minLength={4}
+                    value={utrRef}
+                    onChange={(e) => setUtrRef(e.target.value)}
+                    placeholder="e.g. 432198765432"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sub-notes" className="block text-xs font-semibold text-slate-700">
+                    Notes (Optional)
+                  </label>
+                  <input
+                    id="sub-notes"
+                    type="text"
+                    value={subNotes}
+                    onChange={(e) => setSubNotes(e.target.value)}
+                    placeholder="Paid via GPay / PhonePe"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitSubPaymentMutation.isPending}
+                  className="w-full rounded-lg bg-[#FF6A2B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#e5581c] disabled:opacity-50"
+                >
+                  {submitSubPaymentMutation.isPending
+                    ? 'Submitting...'
+                    : 'Submit Payment for Admin Verification'}
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

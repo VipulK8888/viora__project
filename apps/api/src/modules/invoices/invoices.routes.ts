@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
 import {
+  FREE_DAILY_BILL_LIMIT,
   PERMISSIONS,
   calculateInvoiceTotals,
   cancelInvoiceSchema,
@@ -17,6 +18,7 @@ import { recordAuditEvent } from '../../lib/audit.js';
 import { generateInvoicePdfBuffer, type InvoicePdfInput } from '../../lib/pdf.js';
 import { parseOptionalDate, parsePagination } from '../../lib/query.js';
 import { deletePrivateFile, readPrivateFile, savePrivateFile } from '../../lib/storage.js';
+import { countBillsIssuedToday, resolveEffectivePlan } from '../../lib/subscription.js';
 import {
   authenticateSession,
   requireActiveBusiness,
@@ -555,6 +557,18 @@ invoicesRouter.post(
         }
         if (draft.items.length === 0) {
           throw new AppError(400, 'EMPTY_ITEMS', 'Invoice must contain at least one item');
+        }
+
+        const effectivePlan = resolveEffectivePlan(draft.business);
+        if (effectivePlan === 'FREE') {
+          const issuedToday = await countBillsIssuedToday(tx, businessId);
+          if (issuedToday >= FREE_DAILY_BILL_LIMIT) {
+            throw new AppError(
+              403,
+              'DAILY_BILL_LIMIT_REACHED',
+              `Free plan allows up to ${FREE_DAILY_BILL_LIMIT} bills per day. Upgrade to a paid plan for unlimited billing.`,
+            );
+          }
         }
 
         const settings = draft.business.settings!;

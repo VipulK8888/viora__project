@@ -1,16 +1,26 @@
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
+import multer from 'multer';
 import { z } from 'zod';
 import {
   PERMISSIONS,
   accessDecisionSchema,
+  passwordSchema,
+  subscriptionConfigSchema,
 } from '@viora/shared';
 import { env, shouldExposeOutboxPreviewToken } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { recordAuditEvent } from '../../lib/audit.js';
-import { randomToken, sha256 } from '../../lib/crypto.js';
+import { hashPassword, randomToken, sha256 } from '../../lib/crypto.js';
 import { enqueueOutboxJob, processPendingOutboxJobs } from '../../lib/outbox.js';
-import { savePrivateFile } from '../../lib/storage.js';
+import {
+  contentTypeFromStorageKey,
+  deletePrivateFile,
+  detectImageExtension,
+  readPrivateFile,
+  savePrivateFile,
+} from '../../lib/storage.js';
+import { SUBSCRIPTION_CONFIG_KEY, getSubscriptionConfig } from '../../lib/subscription.js';
 import {
   authenticateSession,
   requirePermission,
@@ -22,6 +32,19 @@ import { AppError } from '../../middleware/errorHandler.js';
 import { invalidateFeatureFlagsCache } from '../auth/auth.routes.js';
 
 export const superadminRouter = Router();
+
+const qrUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowed.includes(file.mimetype)) {
+      cb(new AppError(400, 'INVALID_FILE_TYPE', 'QR image must be PNG, JPEG, or WebP'));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 superadminRouter.use(authenticateSession, requirePortal(['SUPER_ADMIN']));
 
@@ -123,6 +146,71 @@ superadminRouter.get('/admins', requirePermission(PERMISSIONS.SUPERADMIN_ADMINS_
     next(err);
   }
 });
+
+superadminRouter.post(
+  '/admins',
+  verifyCsrf,
+  requirePermission(PERMISSIONS.SUPERADMIN_ADMINS_MANAGE),
+  requireRecentReauth,
+  async (req, res, next) => {
+    try {
+      const input = z
+        .object({
+          name: z.string().trim().min(2, 'Name is required').max(120),
+          email: z.string().trim().toLowerCase().email('Valid email required'),
+          password: passwordSchema,
+        })
+        .parse(req.body);
+
+      const existing = await prisma.user.findUnique({ where: { email: input.email } });
+      if (existing) {
+        throw new AppError(409, 'EMAIL_EXISTS', 'An account with this email already exists');
+      }
+
+      const passwordHash = await hashPassword(input.password);
+      const admin = await prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            name: input.name,
+            email: input.email,
+            passwordHash,
+            platformRole: 'ADMIN',
+            status: 'ACTIVE',
+            emailVerifiedAt: new Date(),
+          },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            platformRole: true,
+            status: true,
+            mfaEnabled: true,
+            lastLoginAt: true,
+            createdAt: true,
+          },
+        });
+
+        await recordAuditEvent(tx, {
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorRole: req.auth!.platformRole,
+          action: 'ADMIN_CREATED',
+          resourceType: 'User',
+          resourceId: created.id,
+          ipAddress: req.clientIp,
+          requestId: req.requestId,
+          metadata: { email: created.email },
+        });
+
+        return created;
+      });
+
+      res.status(201).json({ admin });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 superadminRouter.post(
   '/admins/invite',
@@ -679,3 +767,170 @@ superadminRouter.get('/system-health', requirePermission(PERMISSIONS.SUPERADMIN_
     next(err);
   }
 });
+
+// Super Admin Exclusive: Subscription Pricing & Payment QR Management
+superadminRouter.get(
+  '/subscription/config',
+  requirePermission(PERMISSIONS.SUPERADMIN_SUBSCRIPTION_CONFIG),
+  async (_req, res, next) => {
+    try {
+      const config = await getSubscriptionConfig();
+      res.json({
+        config: {
+          planName: config.planName,
+          priceInr: config.priceInr,
+          durationDays: config.durationDays,
+          upiId: config.upiId,
+          hasQrCode: Boolean(config.qrStorageKey),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+superadminRouter.put(
+  '/subscription/config',
+  verifyCsrf,
+  requirePermission(PERMISSIONS.SUPERADMIN_SUBSCRIPTION_CONFIG),
+  requireRecentReauth,
+  async (req, res, next) => {
+    try {
+      const input = subscriptionConfigSchema.parse(req.body);
+      const current = await getSubscriptionConfig();
+      const nextValue = {
+        planName: input.planName,
+        priceInr: Number(input.priceInr).toFixed(2),
+        durationDays: input.durationDays,
+        upiId: input.upiId || null,
+        qrStorageKey: current.qrStorageKey,
+      };
+
+      await prisma.$transaction(async (tx) => {
+        await tx.platformSetting.upsert({
+          where: { key: SUBSCRIPTION_CONFIG_KEY },
+          create: {
+            key: SUBSCRIPTION_CONFIG_KEY,
+            description: 'Subscription plan pricing and payment QR configuration (Super Admin only)',
+            valueJson: nextValue as unknown as Prisma.InputJsonValue,
+            updatedById: req.auth!.userId,
+          },
+          update: {
+            valueJson: nextValue as unknown as Prisma.InputJsonValue,
+            updatedById: req.auth!.userId,
+          },
+        });
+
+        await recordAuditEvent(tx, {
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorRole: req.auth!.platformRole,
+          action: 'SUBSCRIPTION_CONFIG_UPDATED',
+          resourceType: 'PlatformSetting',
+          resourceId: SUBSCRIPTION_CONFIG_KEY,
+          ipAddress: req.clientIp,
+          requestId: req.requestId,
+          metadata: {
+            planName: nextValue.planName,
+            priceInr: nextValue.priceInr,
+            durationDays: nextValue.durationDays,
+          },
+        });
+      });
+
+      res.json({
+        config: {
+          planName: nextValue.planName,
+          priceInr: nextValue.priceInr,
+          durationDays: nextValue.durationDays,
+          upiId: nextValue.upiId,
+          hasQrCode: Boolean(nextValue.qrStorageKey),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+superadminRouter.get(
+  '/subscription/qr',
+  requirePermission(PERMISSIONS.SUPERADMIN_SUBSCRIPTION_CONFIG),
+  async (_req, res, next) => {
+    try {
+      const config = await getSubscriptionConfig();
+      if (!config.qrStorageKey) {
+        throw new AppError(404, 'QR_NOT_CONFIGURED', 'Payment QR code is not configured yet');
+      }
+      const buffer = await readPrivateFile(config.qrStorageKey);
+      res.setHeader('Content-Type', contentTypeFromStorageKey(config.qrStorageKey));
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+superadminRouter.post(
+  '/subscription/qr',
+  verifyCsrf,
+  requirePermission(PERMISSIONS.SUPERADMIN_SUBSCRIPTION_CONFIG),
+  requireRecentReauth,
+  qrUpload.single('qr'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        throw new AppError(400, 'FILE_REQUIRED', 'Please select a QR code image file');
+      }
+      const ext = detectImageExtension(req.file.buffer, req.file.mimetype);
+      if (!ext) {
+        throw new AppError(400, 'INVALID_FILE_TYPE', 'File signature does not match PNG, JPEG, or WebP');
+      }
+
+      const storageKey = await savePrivateFile('qr', ext, req.file.buffer, req.file.mimetype);
+      const current = await getSubscriptionConfig();
+      const prevQrKey = current.qrStorageKey;
+      const nextValue = {
+        ...current,
+        qrStorageKey: storageKey,
+      };
+
+      await prisma.$transaction(async (tx) => {
+        await tx.platformSetting.upsert({
+          where: { key: SUBSCRIPTION_CONFIG_KEY },
+          create: {
+            key: SUBSCRIPTION_CONFIG_KEY,
+            description: 'Subscription plan pricing and payment QR configuration (Super Admin only)',
+            valueJson: nextValue as unknown as Prisma.InputJsonValue,
+            updatedById: req.auth!.userId,
+          },
+          update: {
+            valueJson: nextValue as unknown as Prisma.InputJsonValue,
+            updatedById: req.auth!.userId,
+          },
+        });
+
+        await recordAuditEvent(tx, {
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorRole: req.auth!.platformRole,
+          action: 'SUBSCRIPTION_QR_UPDATED',
+          resourceType: 'PlatformSetting',
+          resourceId: SUBSCRIPTION_CONFIG_KEY,
+          ipAddress: req.clientIp,
+          requestId: req.requestId,
+        });
+      });
+
+      if (prevQrKey && prevQrKey !== storageKey) {
+        await deletePrivateFile(prevQrKey).catch(() => {});
+      }
+
+      res.json({ hasQrCode: true });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

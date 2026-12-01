@@ -76,6 +76,22 @@ export async function ensureBaseRolesAndSettings(): Promise<void> {
         },
         update: {},
       });
+
+      await prisma.platformSetting.upsert({
+        where: { key: 'subscription_config' },
+        create: {
+          key: 'subscription_config',
+          description: 'Subscription plan pricing and payment QR configuration (Super Admin only)',
+          valueJson: {
+            planName: 'Viora Pro',
+            priceInr: '499.00',
+            durationDays: 30,
+            upiId: null,
+            qrStorageKey: null,
+          },
+        },
+        update: {},
+      });
     })().catch((err) => {
       bootstrapPromise = null;
       throw err;

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, Sliders } from 'lucide-react';
+import { QrCode, Search, Sliders, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { LoadingPanel, PageEnter } from '../../components/ui';
@@ -10,6 +10,14 @@ export function SuperAdminConfigPage() {
   const { refetchAuth } = useAuth();
   const [auditFilter, setAuditFilter] = useState('');
   const [errNotice, setErrNotice] = useState('');
+  const [savedNotice, setSavedNotice] = useState('');
+  const [qrVersion, setQrVersion] = useState(0);
+  const [subForm, setSubForm] = useState({
+    planName: 'Viora Pro',
+    priceInr: '499.00',
+    durationDays: '30',
+    upiId: '',
+  });
 
   const { data: settingsData, isLoading } = useQuery({
     queryKey: ['superadmin-settings'],
@@ -39,6 +47,63 @@ export function SuperAdminConfigPage() {
         }>;
       }>(`/superadmin/audit?action=${encodeURIComponent(auditFilter)}`),
   });
+
+  const { data: subConfigData } = useQuery({
+    queryKey: ['superadmin-subscription-config'],
+    queryFn: () =>
+      api.get<{
+        config: {
+          planName: string;
+          priceInr: string;
+          durationDays: number;
+          upiId: string | null;
+          hasQrCode: boolean;
+        };
+      }>('/superadmin/subscription/config'),
+  });
+
+  useEffect(() => {
+    if (subConfigData?.config) {
+      setSubForm({
+        planName: subConfigData.config.planName,
+        priceInr: subConfigData.config.priceInr,
+        durationDays: String(subConfigData.config.durationDays),
+        upiId: subConfigData.config.upiId || '',
+      });
+    }
+  }, [subConfigData]);
+
+  const saveSubMutation = useMutation({
+    mutationFn: () =>
+      api.put('/superadmin/subscription/config', {
+        planName: subForm.planName,
+        priceInr: Number(subForm.priceInr),
+        durationDays: Number(subForm.durationDays),
+        upiId: subForm.upiId || null,
+      }),
+    onSuccess: () => {
+      setErrNotice('');
+      setSavedNotice('Subscription pricing configuration saved.');
+      setTimeout(() => setSavedNotice(''), 3500);
+      qc.invalidateQueries({ queryKey: ['superadmin-subscription-config'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Failed to save pricing'),
+  });
+
+  const handleQrUpload = async (file: File) => {
+    const fd = new FormData();
+    fd.append('qr', file);
+    try {
+      setErrNotice('');
+      await api.post('/superadmin/subscription/qr', fd);
+      setQrVersion((v) => v + 1);
+      setSavedNotice('Payment QR code updated.');
+      setTimeout(() => setSavedNotice(''), 3500);
+      qc.invalidateQueries({ queryKey: ['superadmin-subscription-config'] });
+    } catch (err) {
+      setErrNotice(err instanceof Error ? err.message : 'QR upload failed');
+    }
+  };
 
   const updateFlagsMutation = useMutation({
     mutationFn: (nextFlags: Record<string, unknown>) =>
@@ -75,6 +140,124 @@ export function SuperAdminConfigPage() {
           {errNotice}
         </div>
       )}
+      {savedNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700">
+          {savedNotice}
+        </div>
+      )}
+
+      {/* Subscription Pricing & Payment QR (Super Admin Only) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <h2 className="flex items-center gap-2 font-display text-base font-bold text-[#0D1A33]">
+          <QrCode className="h-4 w-4 text-[#FF6A2B]" /> Subscription Pricing & Payment QR (Super Admin Only)
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Free users are capped at 10 bills/day. Paid users get unlimited bills. Only Super Admin can set price or change this payment QR.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveSubMutation.mutate();
+            }}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-2"
+          >
+            <div>
+              <label htmlFor="sub-plan-name" className="block text-xs font-semibold text-slate-700">
+                Plan Name *
+              </label>
+              <input
+                id="sub-plan-name"
+                type="text"
+                required
+                value={subForm.planName}
+                onChange={(e) => setSubForm({ ...subForm, planName: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="sub-price-inr" className="block text-xs font-semibold text-slate-700">
+                Subscription Price (₹) *
+              </label>
+              <input
+                id="sub-price-inr"
+                type="number"
+                step="0.01"
+                min="1"
+                required
+                value={subForm.priceInr}
+                onChange={(e) => setSubForm({ ...subForm, priceInr: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="sub-duration" className="block text-xs font-semibold text-slate-700">
+                Validity (Days) *
+              </label>
+              <input
+                id="sub-duration"
+                type="number"
+                min="1"
+                max="365"
+                required
+                value={subForm.durationDays}
+                onChange={(e) => setSubForm({ ...subForm, durationDays: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="sub-upi" className="block text-xs font-semibold text-slate-700">
+                UPI ID (Optional)
+              </label>
+              <input
+                id="sub-upi"
+                type="text"
+                value={subForm.upiId}
+                onChange={(e) => setSubForm({ ...subForm, upiId: e.target.value })}
+                placeholder="merchant@upi"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={saveSubMutation.isPending}
+                className="rounded-lg bg-[#0D1A33] px-4 py-2 text-xs font-semibold text-white hover:bg-[#16274a] disabled:opacity-50"
+              >
+                {saveSubMutation.isPending ? 'Saving...' : 'Save Subscription Price'}
+              </button>
+            </div>
+          </form>
+
+          <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+            {subConfigData?.config.hasQrCode ? (
+              <img
+                src={`/api/v1/superadmin/subscription/qr?v=${qrVersion}`}
+                alt="Subscription Payment QR"
+                className="h-36 w-36 rounded-lg border border-slate-200 bg-white object-contain p-1"
+              />
+            ) : (
+              <div className="flex h-36 w-36 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-xs text-slate-400">
+                No QR uploaded
+              </div>
+            )}
+            <label className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#FF6A2B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#e5581c]">
+              <Upload className="h-3.5 w-3.5" />
+              {subConfigData?.config.hasQrCode ? 'Change Payment QR' : 'Upload Payment QR'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleQrUpload(f);
+                }}
+              />
+            </label>
+          </div>
+        </div>
+      </div>
 
       {/* Feature Flags */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">

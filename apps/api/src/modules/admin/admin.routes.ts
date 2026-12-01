@@ -4,6 +4,7 @@ import {
   PERMISSIONS,
   accessRequestCreateSchema,
   announcementCreateSchema,
+  subscriptionPaymentReviewSchema,
   ticketMessageSchema,
 } from '@viora/shared';
 import { prisma } from '../../lib/prisma.js';
@@ -617,3 +618,134 @@ adminRouter.get('/audit', requirePermission(PERMISSIONS.ADMIN_AUDIT_READ), async
     next(err);
   }
 });
+
+// Admin Subscription Payment Verification (Check if payment received or not; cannot change price/QR)
+adminRouter.get(
+  '/subscriptions',
+  requirePermission(PERMISSIONS.ADMIN_SUBSCRIPTIONS_VERIFY),
+  async (req, res, next) => {
+    try {
+      const statusParam = String(req.query.status ?? '').toUpperCase();
+      const where =
+        statusParam && ['PENDING', 'VERIFIED', 'REJECTED'].includes(statusParam)
+          ? { status: statusParam as 'PENDING' | 'VERIFIED' | 'REJECTED' }
+          : {};
+
+      const payments = await prisma.subscriptionPayment.findMany({
+        where,
+        include: {
+          business: {
+            select: {
+              id: true,
+              name: true,
+              subscriptionPlan: true,
+              subscriptionExpiresAt: true,
+              owner: { select: { name: true, email: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+
+      res.json({
+        payments: payments.map((p) => ({
+          ...p,
+          amount: p.amount.toFixed(2),
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+adminRouter.post(
+  '/subscriptions/:id/review',
+  verifyCsrf,
+  requirePermission(PERMISSIONS.ADMIN_SUBSCRIPTIONS_VERIFY),
+  async (req, res, next) => {
+    try {
+      const input = subscriptionPaymentReviewSchema.parse(req.body);
+      const paymentId = String(req.params.id);
+
+      const result = await prisma.$transaction(async (tx) => {
+        const payment = await tx.subscriptionPayment.findUnique({
+          where: { id: paymentId },
+          include: { business: true },
+        });
+        if (!payment) {
+          throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Subscription payment request not found');
+        }
+        if (payment.status !== 'PENDING') {
+          throw new AppError(409, 'ALREADY_REVIEWED', 'Subscription payment has already been reviewed');
+        }
+
+        const now = new Date();
+        const updatedPayment = await tx.subscriptionPayment.update({
+          where: { id: payment.id },
+          data: {
+            status: input.decision,
+            reviewedByAdminId: req.auth!.userId,
+            reviewedAt: now,
+            reviewNote: input.reviewNote,
+          },
+        });
+
+        let updatedBusiness = payment.business;
+        if (input.decision === 'VERIFIED') {
+          const baseDate =
+            payment.business.subscriptionExpiresAt && payment.business.subscriptionExpiresAt > now
+              ? payment.business.subscriptionExpiresAt
+              : now;
+          const nextExpiry = new Date(
+            baseDate.getTime() + payment.durationDays * 24 * 60 * 60 * 1000,
+          );
+          updatedBusiness = await tx.business.update({
+            where: { id: payment.businessId },
+            data: {
+              subscriptionPlan: 'PAID',
+              subscriptionExpiresAt: nextExpiry,
+            },
+          });
+        }
+
+        await recordAuditEvent(tx, {
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorRole: req.auth!.platformRole,
+          businessId: payment.businessId,
+          action:
+            input.decision === 'VERIFIED'
+              ? 'SUBSCRIPTION_PAYMENT_VERIFIED'
+              : 'SUBSCRIPTION_PAYMENT_REJECTED',
+          resourceType: 'SubscriptionPayment',
+          resourceId: payment.id,
+          ipAddress: req.clientIp,
+          requestId: req.requestId,
+          metadata: {
+            utrReference: payment.utrReference,
+            amount: payment.amount.toFixed(2),
+            reviewNote: input.reviewNote,
+          },
+        });
+
+        return { updatedPayment, updatedBusiness };
+      });
+
+      res.json({
+        payment: {
+          ...result.updatedPayment,
+          amount: result.updatedPayment.amount.toFixed(2),
+        },
+        business: {
+          id: result.updatedBusiness.id,
+          subscriptionPlan: result.updatedBusiness.subscriptionPlan,
+          subscriptionExpiresAt: result.updatedBusiness.subscriptionExpiresAt,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

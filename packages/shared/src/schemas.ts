@@ -289,3 +289,26 @@ export const privacyRequestSchema = z.object({
   type: z.enum(['DATA_EXPORT', 'ACCOUNT_CLOSURE']),
   reason: z.string().trim().min(5, 'Reason is required').max(1000),
 });
+
+export const FREE_DAILY_BILL_LIMIT = 10;
+
+export const subscriptionConfigSchema = z.object({
+  planName: z.string().trim().min(2, 'Plan name is required').max(80).default('Viora Pro'),
+  priceInr: z.coerce.number().finite().positive('Price must be greater than 0').max(1_000_000),
+  durationDays: z.coerce.number().int().min(1).max(365).default(30),
+  upiId: z.string().trim().max(120).optional().nullable(),
+});
+
+export const subscriptionPaymentSubmitSchema = z.object({
+  utrReference: z
+    .string()
+    .trim()
+    .min(4, 'Valid UTR / transaction reference is required')
+    .max(100),
+  notes: z.string().trim().max(500).optional().nullable(),
+});
+
+export const subscriptionPaymentReviewSchema = z.object({
+  decision: z.enum(['VERIFIED', 'REJECTED']),
+  reviewNote: z.string().trim().min(3, 'Review note is required').max(500),
+});

@@ -10,6 +10,7 @@ import {
   onboardingBusinessSchema,
   privacyRequestSchema,
   staffInviteSchema,
+  subscriptionPaymentSubmitSchema,
 } from '@viora/shared';
 import { env, shouldExposeOutboxPreviewToken } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
@@ -17,7 +18,17 @@ import { ensureBaseRolesAndSettings } from '../../lib/bootstrap.js';
 import { recordAuditEvent } from '../../lib/audit.js';
 import { randomToken, sha256 } from '../../lib/crypto.js';
 import { enqueueOutboxJob, processPendingOutboxJobs } from '../../lib/outbox.js';
-import { deletePrivateFile, readPrivateFile, savePrivateFile } from '../../lib/storage.js';
+import {
+  contentTypeFromStorageKey,
+  deletePrivateFile,
+  detectImageExtension,
+  readPrivateFile,
+  savePrivateFile,
+} from '../../lib/storage.js';
+import {
+  getBusinessSubscriptionStatus,
+  getSubscriptionConfig,
+} from '../../lib/subscription.js';
 import {
   authenticateSession,
   requireActiveBusiness,
@@ -242,37 +253,6 @@ businessRouter.put(
     }
   },
 );
-
-function detectImageExtension(buffer: Buffer, mimetype: string): '.png' | '.jpg' | '.webp' | null {
-  if (
-    mimetype === 'image/png' &&
-    buffer.length >= 8 &&
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47
-  ) {
-    return '.png';
-  }
-  if (
-    mimetype === 'image/jpeg' &&
-    buffer.length >= 3 &&
-    buffer[0] === 0xff &&
-    buffer[1] === 0xd8 &&
-    buffer[2] === 0xff
-  ) {
-    return '.jpg';
-  }
-  if (
-    mimetype === 'image/webp' &&
-    buffer.length >= 12 &&
-    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return '.webp';
-  }
-  return null;
-}
 
 businessRouter.post(
   '/settings/logo',
@@ -680,6 +660,119 @@ businessRouter.get(
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Content-Disposition', `attachment; filename="viora-export-${pr.id.slice(0, 8)}.json"`);
       res.send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Subscription status, Super Admin payment QR display, and UTR payment submission
+businessRouter.get(
+  '/subscription',
+  authenticateSession,
+  requireActiveBusiness,
+  requirePermission(PERMISSIONS.BUSINESS_VIEW),
+  async (req, res, next) => {
+    try {
+      const businessId = req.auth!.activeBusinessId!;
+      const [status, config, payments] = await Promise.all([
+        getBusinessSubscriptionStatus(businessId),
+        getSubscriptionConfig(),
+        prisma.subscriptionPayment.findMany({
+          where: { businessId },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+      ]);
+
+      res.json({
+        subscription: status,
+        offer: {
+          planName: config.planName,
+          priceInr: config.priceInr,
+          durationDays: config.durationDays,
+          upiId: config.upiId,
+          hasQrCode: Boolean(config.qrStorageKey),
+        },
+        payments: payments.map((p) => ({
+          ...p,
+          amount: p.amount.toFixed(2),
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+businessRouter.get(
+  '/subscription/qr',
+  authenticateSession,
+  requireActiveBusiness,
+  requirePermission(PERMISSIONS.BUSINESS_VIEW),
+  async (_req, res, next) => {
+    try {
+      const config = await getSubscriptionConfig();
+      if (!config.qrStorageKey) {
+        throw new AppError(404, 'QR_NOT_CONFIGURED', 'Payment QR code is not configured yet');
+      }
+      const buffer = await readPrivateFile(config.qrStorageKey);
+      res.setHeader('Content-Type', contentTypeFromStorageKey(config.qrStorageKey));
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+businessRouter.post(
+  '/subscription/payments',
+  authenticateSession,
+  verifyCsrf,
+  requireActiveBusiness,
+  requirePermission(PERMISSIONS.BUSINESS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const input = subscriptionPaymentSubmitSchema.parse(req.body);
+      const businessId = req.auth!.activeBusinessId!;
+
+      const payment = await prisma.$transaction(async (tx) => {
+        const config = await getSubscriptionConfig(tx);
+        const created = await tx.subscriptionPayment.create({
+          data: {
+            businessId,
+            submittedByUserId: req.auth!.userId,
+            amount: config.priceInr,
+            durationDays: config.durationDays,
+            utrReference: input.utrReference,
+            notes: input.notes ?? null,
+            status: 'PENDING',
+          },
+        });
+
+        await recordAuditEvent(tx, {
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorRole: req.auth!.platformRole,
+          businessId,
+          action: 'SUBSCRIPTION_PAYMENT_SUBMITTED',
+          resourceType: 'SubscriptionPayment',
+          resourceId: created.id,
+          ipAddress: req.clientIp,
+          requestId: req.requestId,
+          metadata: { amount: config.priceInr, utrReference: input.utrReference },
+        });
+
+        return created;
+      });
+
+      res.status(201).json({
+        payment: {
+          ...payment,
+          amount: payment.amount.toFixed(2),
+        },
+      });
     } catch (err) {
       next(err);
     }

@@ -30,6 +30,17 @@ enum BusinessStatus {
   CLOSED
 }
 
+enum SubscriptionPlan {
+  FREE
+  PAID
+}
+
+enum SubscriptionPaymentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 enum RoleScope {
   BUSINESS
   PLATFORM
@@ -222,8 +233,10 @@ model Business {
   name             String
   legalName        String?        @map("legal_name")
   slug             String         @unique
-  status           BusinessStatus @default(ACTIVE)
-  suspensionReason String?        @map("suspension_reason")
+  status                BusinessStatus   @default(ACTIVE)
+  subscriptionPlan      SubscriptionPlan @default(FREE) @map("subscription_plan")
+  subscriptionExpiresAt DateTime?        @map("subscription_expires_at")
+  suspensionReason      String?          @map("suspension_reason")
   suspendedAt      DateTime?      @map("suspended_at")
   ownerId          String         @map("owner_id")
   createdAt        DateTime       @default(now()) @map("created_at")
@@ -248,8 +261,9 @@ model Business {
   notifications    Notification[]
   auditEvents      AuditEvent[]
   accessRequests   AccessRequest[]
-  privacyRequests  PrivacyRequest[]
-  announcements    Announcement[]
+  privacyRequests      PrivacyRequest[]
+  announcements        Announcement[]
+  subscriptionPayments SubscriptionPayment[]
 
   @@index([status])
   @@index([ownerId])
@@ -905,4 +919,26 @@ model StoredFile {
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@map("stored_files")
+}
+
+model SubscriptionPayment {
+  id                String                    @id @default(uuid())
+  businessId        String                    @map("business_id")
+  submittedByUserId String                    @map("submitted_by_user_id")
+  amount            Decimal                   @db.Decimal(12, 2)
+  durationDays      Int                       @default(30) @map("duration_days")
+  utrReference      String                    @map("utr_reference")
+  notes             String?
+  status            SubscriptionPaymentStatus @default(PENDING)
+  reviewedByAdminId String?                   @map("reviewed_by_admin_id")
+  reviewedAt        DateTime?                 @map("reviewed_at")
+  reviewNote        String?                   @map("review_note")
+  createdAt         DateTime                  @default(now()) @map("created_at")
+  updatedAt         DateTime                  @updatedAt @map("updated_at")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@index([status, createdAt])
+  @@map("subscription_payments")
 }

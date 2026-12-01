@@ -19,7 +19,7 @@ import {
 import { api, setCsrfToken } from '../lib/api';
 import { computeTotpCodeClient } from '../lib/totpPreview';
 import { useAuth } from '../context/AuthContext';
-import { BrandLogo } from '../components/BrandLogo';
+import { BrandLogo, BrandMarkSvg } from '../components/BrandLogo';
 
 function BigBrandLogo() {
   return (
@@ -29,30 +29,22 @@ function BigBrandLogo() {
       transition={{ duration: 0.35, ease: 'easeOut' }}
       className="flex flex-col items-center text-center"
     >
-      <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-white/15 bg-radial from-[#1E3A5F] to-[#0D1A33] shadow-2xl">
-        <svg viewBox="0 0 32 32" className="h-14 w-14" fill="none" aria-hidden="true">
-          <path
-            d="M7 8.5L15.5 23.5L20 15.5"
-            stroke="#8FB4E3"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M17.5 8.5L25 8.5L20.5 16.5"
-            stroke="#FF6A2B"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+      <div className="flex items-center gap-5">
+        <BrandMarkSvg className="h-24 w-24 shrink-0 drop-shadow-2xl" />
+        <div className="h-20 w-0.5 bg-white/25" />
+        <div className="text-left">
+          <div className="font-display text-4xl font-extrabold tracking-tight uppercase text-white sm:text-5xl">
+            VIORA <span className="italic text-[#538FE2]">BILLS</span>
+          </div>
+          <div className="mt-2 flex items-center gap-2 text-xs font-semibold tracking-[0.2em] uppercase text-slate-300">
+            <span>BILLING</span>
+            <span className="text-[#FF6A2B]">|</span>
+            <span>INVOICING</span>
+            <span className="text-[#FF6A2B]">|</span>
+            <span>PAYMENTS</span>
+          </div>
+        </div>
       </div>
-      <div className="mt-6 font-display text-4xl font-extrabold tracking-tight text-white">
-        Viora <span className="text-[#FF6A2B]">Bills</span>
-      </div>
-      <p className="mt-2 text-sm font-medium tracking-wide text-slate-400">
-        Enterprise Billing & GST Suite
-      </p>
     </motion.div>
   );
 }

@@ -85,6 +85,20 @@ export function DashboardPage() {
     queryFn: () => api.get<DashboardResponse>(`/reports/dashboard?${getRangeParams()}`),
   });
 
+  const { data: subData } = useQuery({
+    queryKey: ['business-subscription'],
+    queryFn: () =>
+      api.get<{
+        subscription: {
+          plan: 'FREE' | 'PAID';
+          issuedToday: number;
+          dailyLimit: number | null;
+          remainingToday: number | null;
+        };
+        offer: { priceInr: string; durationDays: number };
+      }>('/business/subscription'),
+  });
+
   const sendReminder = useMutation({
     mutationFn: (invoiceId: string) => api.post(`/payments/remind/${invoiceId}`),
     onSuccess: () => {
@@ -150,6 +164,23 @@ export function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {subData?.subscription.plan === 'FREE' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs">
+          <div className="text-amber-900">
+            <strong>Free Plan:</strong> {subData.subscription.issuedToday} / {subData.subscription.dailyLimit} bills issued today.
+            {subData.subscription.remainingToday === 0
+              ? ' Daily limit reached.'
+              : ` ${subData.subscription.remainingToday} remaining today.`}
+          </div>
+          <Link
+            to="/app/settings?tab=subscription"
+            className="rounded-lg bg-[#0D1A33] px-3 py-1.5 font-semibold text-white hover:bg-[#16274a]"
+          >
+            Upgrade to Unlimited (₹{subData.offer.priceInr}/{subData.offer.durationDays}d)
+          </Link>
+        </div>
+      )}
 
       <AnimatePresence>
         {reminderNotice && (

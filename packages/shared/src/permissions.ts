@@ -39,6 +39,7 @@ export const PERMISSIONS = {
   ADMIN_JOBS_RETRY: 'admin:jobs:retry',
   ADMIN_ANNOUNCEMENTS_MANAGE: 'admin:announcements:manage',
   ADMIN_AUDIT_READ: 'admin:audit:read',
+  ADMIN_SUBSCRIPTIONS_VERIFY: 'admin:subscriptions:verify',
 
   // Super Admin Portal Permissions
   SUPERADMIN_DASHBOARD: 'superadmin:dashboard',
@@ -48,6 +49,7 @@ export const PERMISSIONS = {
   SUPERADMIN_PRIVACY_DECIDE: 'superadmin:privacy:decide',
   SUPERADMIN_ROLES_VIEW: 'superadmin:roles:view',
   SUPERADMIN_SETTINGS_MANAGE: 'superadmin:settings:manage',
+  SUPERADMIN_SUBSCRIPTION_CONFIG: 'superadmin:subscription:config',
   SUPERADMIN_AUDIT_READ: 'superadmin:audit:read',
   SUPERADMIN_SESSIONS_REVOKE: 'superadmin:sessions:revoke',
 } as const;
@@ -142,6 +144,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRoleType, readonly Permis
     PERMISSIONS.ADMIN_JOBS_RETRY,
     PERMISSIONS.ADMIN_ANNOUNCEMENTS_MANAGE,
     PERMISSIONS.ADMIN_AUDIT_READ,
+    PERMISSIONS.ADMIN_SUBSCRIPTIONS_VERIFY,
   ],
   SUPER_ADMIN: [
     // Super Admin inherits operational monitoring + full governance
@@ -152,6 +155,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRoleType, readonly Permis
     PERMISSIONS.ADMIN_JOBS_RETRY,
     PERMISSIONS.ADMIN_ANNOUNCEMENTS_MANAGE,
     PERMISSIONS.ADMIN_AUDIT_READ,
+    PERMISSIONS.ADMIN_SUBSCRIPTIONS_VERIFY,
     PERMISSIONS.SUPERADMIN_DASHBOARD,
     PERMISSIONS.SUPERADMIN_ADMINS_MANAGE,
     PERMISSIONS.SUPERADMIN_SUSPENSION_DECIDE,
@@ -159,6 +163,7 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRoleType, readonly Permis
     PERMISSIONS.SUPERADMIN_PRIVACY_DECIDE,
     PERMISSIONS.SUPERADMIN_ROLES_VIEW,
     PERMISSIONS.SUPERADMIN_SETTINGS_MANAGE,
+    PERMISSIONS.SUPERADMIN_SUBSCRIPTION_CONFIG,
     PERMISSIONS.SUPERADMIN_AUDIT_READ,
     PERMISSIONS.SUPERADMIN_SESSIONS_REVOKE,
   ],

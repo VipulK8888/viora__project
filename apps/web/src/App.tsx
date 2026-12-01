@@ -76,6 +76,11 @@ const AdminTicketsPage = lazy(() =>
 const AdminMonitoringPage = lazy(() =>
   import('./pages/admin/AdminMonitoringPage').then((m) => ({ default: m.AdminMonitoringPage })),
 );
+const AdminSubscriptionsPage = lazy(() =>
+  import('./pages/admin/AdminSubscriptionsPage').then((m) => ({
+    default: m.AdminSubscriptionsPage,
+  })),
+);
 
 const SuperAdminDashboardPage = lazy(() =>
   import('./pages/superadmin/SuperAdminDashboardPage').then((m) => ({
@@ -374,6 +379,14 @@ export function App() {
                 element={
                   <ProtectedAdminPortal>
                     <AdminBusinessesPage />
+                  </ProtectedAdminPortal>
+                }
+              />
+              <Route
+                path="/admin/subscriptions"
+                element={
+                  <ProtectedAdminPortal>
+                    <AdminSubscriptionsPage />
                   </ProtectedAdminPortal>
                 }
               />

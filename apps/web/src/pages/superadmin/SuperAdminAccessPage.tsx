@@ -8,6 +8,8 @@ export function SuperAdminAccessPage() {
   const qc = useQueryClient();
   const [inviteEmail, setInviteEmail] = useState('');
   const [devToken, setDevToken] = useState('');
+  const [createForm, setCreateForm] = useState({ name: '', email: '', password: '' });
+  const [createdNotice, setCreatedNotice] = useState('');
   const [errNotice, setErrNotice] = useState('');
 
   const { data: adminsData, isLoading } = useQuery({
@@ -51,6 +53,18 @@ export function SuperAdminAccessPage() {
           user: { name: string; email: string; platformRole: string };
         }>;
       }>('/superadmin/sessions'),
+  });
+
+  const createAdminMutation = useMutation({
+    mutationFn: () => api.post('/superadmin/admins', createForm),
+    onSuccess: () => {
+      setErrNotice('');
+      setCreateForm({ name: '', email: '', password: '' });
+      setCreatedNotice('Platform Admin account created.');
+      setTimeout(() => setCreatedNotice(''), 4000);
+      qc.invalidateQueries({ queryKey: ['superadmin-admins'] });
+    },
+    onError: (err) => setErrNotice(err instanceof Error ? err.message : 'Admin creation failed'),
   });
 
   const inviteMutation = useMutation({
@@ -101,6 +115,60 @@ export function SuperAdminAccessPage() {
           {errNotice}
         </div>
       )}
+      {createdNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-700">
+          {createdNotice}
+        </div>
+      )}
+
+      {/* Create Admin Directly (Super Admin Only) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <h2 className="font-display text-base font-bold text-[#0D1A33]">
+          Create Platform Operations Admin (Super Admin Only)
+        </h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createAdminMutation.mutate();
+          }}
+          className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4"
+        >
+          <input
+            type="text"
+            required
+            minLength={2}
+            value={createForm.name}
+            onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+            placeholder="Admin full name"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="email"
+            required
+            value={createForm.email}
+            onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+            placeholder="admin.name@viorabills.in"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="password"
+            required
+            minLength={8}
+            value={createForm.password}
+            onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+            placeholder="Strong password (8+ chars)"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={createAdminMutation.isPending}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0D1A33] px-4 py-2 text-sm font-semibold text-white hover:bg-[#16274a] disabled:opacity-50"
+          >
+            <UserPlus className="h-4 w-4 text-[#FF6A2B]" />
+            {createAdminMutation.isPending ? 'Creating...' : 'Create Admin'}
+          </button>
+        </form>
+      </div>
 
       {/* Invite Admin */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">

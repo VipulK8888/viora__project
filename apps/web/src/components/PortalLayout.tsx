@@ -62,6 +62,7 @@ export function PortalLayout({
   const adminNav: NavItem[] = [
     { to: '/admin', label: 'Operations Dashboard', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: '/admin/businesses', label: 'Business Directory', icon: <Building2 className="h-4 w-4" /> },
+    { to: '/admin/subscriptions', label: 'Subscription Payments', icon: <CreditCard className="h-4 w-4" /> },
     { to: '/admin/tickets', label: 'Support Queue', icon: <HelpCircle className="h-4 w-4" /> },
     { to: '/admin/monitoring', label: 'Monitoring & Notices', icon: <Activity className="h-4 w-4" /> },
   ];
@@ -198,9 +199,11 @@ export function PortalLayout({
   );
 
   return (
-    <div className="flex min-h-screen bg-[#F4F7FB]">
+    <div className="flex min-h-screen bg-[#F4F7FB] lg:h-screen lg:overflow-hidden print:h-auto print:overflow-visible">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden w-64 shrink-0 lg:block">{renderSidebarContent()}</aside>
+      <aside className="no-print hidden h-full w-64 shrink-0 overflow-hidden lg:block">
+        {renderSidebarContent()}
+      </aside>
 
       {/* Mobile Drawer with Motion springs */}
       <AnimatePresence>
@@ -230,7 +233,7 @@ export function PortalLayout({
       </AnimatePresence>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden print:h-auto print:overflow-visible">
         <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6 lg:hidden">
           <button
             type="button"
@@ -244,14 +247,16 @@ export function PortalLayout({
           <div className="w-7" />
         </header>
 
-        <motion.main
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8"
-        >
-          {children}
-        </motion.main>
+        <div className="flex-1 lg:overflow-y-auto print:overflow-visible">
+          <motion.main
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="mx-auto w-full max-w-[1440px] p-4 sm:p-6 lg:p-8"
+          >
+            {children}
+          </motion.main>
+        </div>
       </div>
     </div>
   );
