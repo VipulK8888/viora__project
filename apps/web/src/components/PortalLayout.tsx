@@ -3,9 +3,9 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
-  AlertTriangle,
   Building2,
   CreditCard,
+  Crown,
   FileBarChart2,
   FileText,
   HelpCircle,
@@ -56,7 +56,7 @@ export function PortalLayout({
       ? [{ to: '/app/expenses', label: 'Expenses', icon: <Receipt className="h-4 w-4" /> }]
       : []),
     { to: '/app/support', label: 'Support', icon: <HelpCircle className="h-4 w-4" /> },
-    { to: '/app/settings', label: 'Business Settings', icon: <Settings className="h-4 w-4" /> },
+    { to: '/app/subscription', label: 'Purchase Subscription', icon: <Crown className="h-4 w-4" /> },
   ];
 
   const adminNav: NavItem[] = [
@@ -64,7 +64,6 @@ export function PortalLayout({
     { to: '/admin/businesses', label: 'Business Directory', icon: <Building2 className="h-4 w-4" /> },
     { to: '/admin/subscriptions', label: 'Subscription Payments', icon: <CreditCard className="h-4 w-4" /> },
     { to: '/admin/tickets', label: 'Support Queue', icon: <HelpCircle className="h-4 w-4" /> },
-    { to: '/admin/monitoring', label: 'Monitoring & Notices', icon: <Activity className="h-4 w-4" /> },
   ];
 
   const superAdminNav: NavItem[] = [
@@ -185,14 +184,27 @@ export function PortalLayout({
             <div className="truncate text-xs font-semibold text-white">{auth?.user?.name}</div>
             <div className="truncate text-[11px] text-slate-400">{auth?.user?.email}</div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign out"
-            className="rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            {portal === 'USER' && (
+              <Link
+                to="/app/settings"
+                onClick={() => setSidebarOpen(false)}
+                title="Business Settings"
+                aria-label="Business Settings"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              >
+                <Settings className="h-4 w-4" />
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign out"
+              className="rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

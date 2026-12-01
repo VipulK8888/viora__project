@@ -40,6 +40,7 @@ describe('Security, MFA, Outbox & Financial Regressions', () => {
       data: {
         name: 'Security Test Owner',
         email: testEmail,
+        birthday: '1994-06-15',
         passwordHash,
         platformRole: 'USER',
         status: 'ACTIVE',
@@ -178,13 +179,27 @@ describe('Security, MFA, Outbox & Financial Regressions', () => {
           name: 'Prod Reg User',
           email: `prod-reg-${uniqueSuffix}@example.com`,
           password: 'StrongPassword#2026',
+          birthday: '1995-05-14',
         });
       expect(regRes.status).toBe(201);
       expect(regRes.body.devVerifyToken).toBeUndefined();
 
+      const badForgotRes = await request(app)
+        .post('/api/v1/auth/forgot-password')
+        .send({
+          email: testEmail,
+          birthday: '1990-01-01',
+          password: 'TempPassword#2026',
+        });
+      expect(badForgotRes.status).toBe(400);
+
       const forgotRes = await request(app)
         .post('/api/v1/auth/forgot-password')
-        .send({ email: testEmail });
+        .send({
+          email: testEmail,
+          birthday: '1994-06-15',
+          password: testPassword,
+        });
       expect(forgotRes.status).toBe(200);
       expect(forgotRes.body.devResetToken).toBeUndefined();
     } finally {

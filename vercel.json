@@ -8,7 +8,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "{apps/api/dist/**,packages/shared/dist/**,node_modules/.prisma/client/**,node_modules/@prisma/client/**,node_modules/pdfkit/js/data/**,node_modules/swagger-ui-dist/**,node_modules/argon2/**}",
+      "includeFiles": "{apps/api/dist/**,packages/shared/dist/**,node_modules/.prisma/client/**,node_modules/@prisma/client/**,node_modules/pdfkit/js/data/**,node_modules/swagger-ui-dist/**,node_modules/argon2/**,node_modules/@supabase/**}",
       "excludeFiles": "{apps/web/**,node_modules/.prisma/client/*windows*,node_modules/@prisma/engines/**}"
     }
   },

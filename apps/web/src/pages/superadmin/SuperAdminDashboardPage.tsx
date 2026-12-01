@@ -3,10 +3,14 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   Building2,
+  Clock,
+  Crown,
   Database,
   FileCheck2,
   ShieldAlert,
+  ShieldCheck,
   TrendingUp,
+  Users,
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { LoadingPanel, Money, StatCard, StatusBadge } from '../../components/ui';
@@ -22,6 +26,10 @@ export function SuperAdminDashboardPage() {
           closedBusinesses: number;
           totalUsers: number;
           totalAdmins: number;
+          freeUsers: number;
+          paidUsers: number;
+          pendingSubscriptionPayments: number;
+          pendingSubscriptionAmount: string;
           pendingApprovals: number;
           pendingPrivacy: number;
           openTickets: number;
@@ -68,6 +76,46 @@ export function SuperAdminDashboardPage() {
         </Link>
       </div>
 
+      {/* Primary Platform Users & Subscriptions Metrics */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          title="Total users"
+          value={data.kpis.totalUsers}
+          subtitle="Registered customer accounts"
+          icon={<Users className="h-4.5 w-4.5 text-[#0D1A33]" />}
+          accent="navy"
+        />
+        <StatCard
+          title="Total admins"
+          value={data.kpis.totalAdmins}
+          subtitle="Operations administrators"
+          icon={<ShieldCheck className="h-4.5 w-4.5 text-[#8FB4E3]" />}
+          accent="blue"
+        />
+        <StatCard
+          title="Free users"
+          value={data.kpis.freeUsers}
+          subtitle="Workspaces on 10 bills/day plan"
+          icon={<Building2 className="h-4.5 w-4.5 text-slate-600" />}
+          accent="navy"
+        />
+        <StatCard
+          title="Paid users"
+          value={data.kpis.paidUsers}
+          subtitle="Active unlimited billing plans"
+          icon={<Crown className="h-4.5 w-4.5 text-emerald-600" />}
+          accent="emerald"
+        />
+        <StatCard
+          title="Pending paid payments"
+          value={data.kpis.pendingSubscriptionPayments}
+          subtitle={`₹${Number(data.kpis.pendingSubscriptionAmount || 0).toLocaleString('en-IN')} awaiting review`}
+          icon={<Clock className="h-4.5 w-4.5 text-[#FF6A2B]" />}
+          accent={data.kpis.pendingSubscriptionPayments > 0 ? 'orange' : 'emerald'}
+        />
+      </div>
+
+      {/* Governance & Tenant Volume Metrics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Active tenants"

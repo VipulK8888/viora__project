@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { INDIAN_STATES, extractStateFromGstin } from '@viora/shared';
 import {
@@ -8,6 +8,7 @@ import {
   Download,
   KeyRound,
   QrCode,
+  Settings as SettingsIcon,
   ShieldCheck,
   Trash2,
   Upload,
@@ -19,19 +20,65 @@ import { LoadingPanel, Money, PageEnter, StatusBadge } from '../../components/ui
 
 type SettingsTab = 'profile' | 'tax' | 'bank' | 'templates' | 'staff' | 'subscription' | 'security';
 
-export function SettingsPage() {
+async function prepareLogoFile(file: File): Promise<File> {
+  if (file.size <= 1_500_000 && ['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    return file;
+  }
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    return file;
+  }
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Invalid image file'));
+        image.src = objectUrl;
+      });
+      const maxDim = 512;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((img.width || maxDim) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || maxDim) * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png', 0.92));
+      if (!blob) return file;
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'logo';
+      return new File([blob], `${baseName}.png`, { type: 'image/png' });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return file;
+  }
+}
+
+export function SettingsPage({ forcedTab }: { forcedTab?: SettingsTab } = {}) {
   const { auth, refetchAuth } = useAuth();
   const qc = useQueryClient();
   const [searchParams] = useSearchParams();
-  const initialTab = (searchParams.get('tab') as SettingsTab | null) || 'profile';
+  const validTabs: SettingsTab[] = ['profile', 'tax', 'bank', 'templates', 'staff', 'subscription', 'security'];
+  const requestedTab = forcedTab ?? (searchParams.get('tab') as SettingsTab | null) ?? 'profile';
   const [tab, setTab] = useState<SettingsTab>(
-    ['profile', 'tax', 'bank', 'templates', 'staff', 'subscription', 'security'].includes(initialTab)
-      ? initialTab
-      : 'profile',
+    validTabs.includes(requestedTab) ? requestedTab : 'profile',
   );
   const [savedNotice, setSavedNotice] = useState('');
   const [errNotice, setErrNotice] = useState('');
   const [logoVersion, setLogoVersion] = useState(0);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoLoadError, setLogoLoadError] = useState(false);
+
+  useEffect(() => {
+    const nextTab = forcedTab ?? (searchParams.get('tab') as SettingsTab | null);
+    if (nextTab && validTabs.includes(nextTab)) {
+      setTab(nextTab);
+    } else if (!forcedTab && !nextTab) {
+      setTab('profile');
+    }
+  }, [forcedTab, searchParams]);
   const [utrRef, setUtrRef] = useState('');
   const [subNotes, setSubNotes] = useState('');
   const [reEnrollData, setReEnrollData] = useState<{
@@ -201,18 +248,44 @@ export function SettingsPage() {
   });
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const fd = new FormData();
-    fd.append('logo', file);
+    const rawFile = e.target.files?.[0];
+    e.target.value = '';
+    if (!rawFile) return;
+    setErrNotice('');
+    setSavedNotice('');
+    setLogoUploading(true);
     try {
+      const preparedFile = await prepareLogoFile(rawFile);
+      const fd = new FormData();
+      fd.append('logo', preparedFile);
       await api.post('/business/settings/logo', fd);
+      setLogoLoadError(false);
       setLogoVersion((v) => v + 1);
       setSavedNotice('Business logo updated!');
+      await qc.invalidateQueries({ queryKey: ['business-settings'] });
       await refetchAuth();
-      qc.invalidateQueries({ queryKey: ['business-settings'] });
     } catch (err) {
       setErrNotice(err instanceof Error ? err.message : 'Logo upload failed');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleLogoRemove = async () => {
+    setErrNotice('');
+    setSavedNotice('');
+    setLogoUploading(true);
+    try {
+      await api.delete('/business/settings/logo');
+      setLogoLoadError(false);
+      setLogoVersion((v) => v + 1);
+      setSavedNotice('Business logo removed.');
+      await qc.invalidateQueries({ queryKey: ['business-settings'] });
+      await refetchAuth();
+    } catch (err) {
+      setErrNotice(err instanceof Error ? err.message : 'Failed to remove logo');
+    } finally {
+      setLogoUploading(false);
     }
   };
 
@@ -364,17 +437,34 @@ export function SettingsPage() {
     ['bank', 'Bank & UPI'],
     ['templates', 'Invoice Templates'],
     ...(isOwner ? ([['staff', 'Staff & Roles']] as Array<[SettingsTab, string]>) : []),
-    ['subscription', 'Plan & Subscription'],
+    ['subscription', 'Purchase Subscription'],
     ['security', 'Security & Privacy'],
   ];
 
+  const isStandaloneSubscription = forcedTab === 'subscription';
+
   return (
     <PageEnter className="space-y-6">
-      <div>
-        <h1 className="font-display text-xl font-semibold text-[#0D1A33]">Business Settings</h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Configure company identity, GST numbering, templates, team access, and account security
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-xl font-semibold text-[#0D1A33]">
+            {isStandaloneSubscription ? 'Purchase Subscription' : 'Business Settings'}
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {isStandaloneSubscription
+              ? 'View your daily invoice quota, scan the official payment QR, and submit UTR verification to unlock unlimited billing'
+              : 'Configure company identity, GST numbering, templates, team access, and account security'}
+          </p>
+        </div>
+        {isStandaloneSubscription && (
+          <Link
+            to="/app/settings"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#0D1A33] hover:bg-slate-50"
+          >
+            <SettingsIcon className="h-3.5 w-3.5 text-[#FF6A2B]" />
+            Business Settings
+          </Link>
+        )}
       </div>
 
       {savedNotice && (
@@ -388,22 +478,24 @@ export function SettingsPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        {tabs.map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setTab(k)}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-              tab === k
-                ? 'bg-[#0D1A33] text-white'
-                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!isStandaloneSubscription && (
+        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          {tabs.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setTab(k)}
+              className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+                tab === k
+                  ? 'bg-[#0D1A33] text-white'
+                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {(tab === 'profile' || tab === 'tax' || tab === 'bank' || tab === 'templates') && (
         <form
@@ -417,10 +509,11 @@ export function SettingsPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  {settingsRes?.business.settings.logoPath ? (
+                  {settingsRes?.business.settings.logoPath && !logoLoadError ? (
                     <img
-                      src={`/api/v1/business/settings/logo?v=${logoVersion}`}
+                      src={`/api/v1/business/settings/logo?v=${encodeURIComponent(settingsRes.business.settings.logoPath)}&r=${logoVersion}`}
                       alt="Logo"
+                      onError={() => setLogoLoadError(true)}
                       className="h-full w-full object-contain"
                     />
                   ) : (
@@ -429,17 +522,37 @@ export function SettingsPage() {
                 </div>
                 <div>
                   <div className="text-xs font-bold text-[#0D1A33]">Company Logo</div>
-                  <p className="text-[11px] text-slate-500">PNG or JPEG up to 2 MB (shown on PDFs)</p>
+                  <p className="text-[11px] text-slate-500">
+                    PNG, JPEG, or WebP up to 4 MB (large images auto-optimize; shown on invoices & PDFs)
+                  </p>
                   {isOwner && (
-                    <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0D1A33] px-3 py-1.5 text-xs font-semibold text-white">
-                      <Upload className="h-3.5 w-3.5 text-[#FF6A2B]" /> Upload Logo
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        className="hidden"
-                        onChange={handleLogoUpload}
-                      />
-                    </label>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0D1A33] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#16274a]">
+                        <Upload className="h-3.5 w-3.5 text-[#FF6A2B]" />
+                        {logoUploading
+                          ? 'Uploading...'
+                          : settingsRes?.business.settings.logoPath
+                            ? 'Change Logo'
+                            : 'Upload Logo'}
+                        <input
+                          type="file"
+                          disabled={logoUploading}
+                          accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          onChange={handleLogoUpload}
+                        />
+                      </label>
+                      {settingsRes?.business.settings.logoPath && (
+                        <button
+                          type="button"
+                          disabled={logoUploading}
+                          onClick={handleLogoRemove}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Remove
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Activity, Building2, HelpCircle, ShieldAlert, Users } from 'lucide-react';
+import { Activity, Building2, CreditCard, HelpCircle, Users } from 'lucide-react';
 import { api } from '../../lib/api';
 import { LoadingPanel, StatCard } from '../../components/ui';
 
@@ -16,7 +16,7 @@ export function AdminDashboardPage() {
           pendingUsers: number;
           openTickets: number;
           escalatedTickets: number;
-          failedJobs: number;
+          pendingSubscriptions: number;
           pendingApprovals: number;
         };
         recentAudits: Array<{
@@ -39,7 +39,7 @@ export function AdminDashboardPage() {
             Platform operations dashboard
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Account onboarding health, support backlog, and delivery jobs (routine tenant revenue hidden)
+            Account onboarding health, subscription verification, and support backlog (routine tenant revenue hidden)
           </p>
         </div>
         <div className="flex gap-2">
@@ -75,11 +75,11 @@ export function AdminDashboardPage() {
           accent="orange"
         />
         <StatCard
-          title="Failed outbox jobs"
-          value={data.kpis.failedJobs}
+          title="Pending subscriptions"
+          value={data.kpis.pendingSubscriptions}
           subtitle={`${data.kpis.pendingApprovals} governance requests pending`}
-          icon={<ShieldAlert className="h-4.5 w-4.5 text-rose-600" />}
-          accent={data.kpis.failedJobs > 0 ? 'rose' : 'emerald'}
+          icon={<CreditCard className="h-4.5 w-4.5 text-emerald-600" />}
+          accent={data.kpis.pendingSubscriptions > 0 ? 'orange' : 'emerald'}
         />
       </div>
 

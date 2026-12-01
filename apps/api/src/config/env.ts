@@ -64,6 +64,9 @@ const envSchema = z
       .string()
       .optional()
       .transform((v) => (v !== undefined ? v === 'true' : undefined)),
+    SUPABASE_URL: z.string().trim().optional().default(''),
+    SUPABASE_ANON_KEY: z.string().trim().optional().default(''),
+    SUPABASE_SERVICE_ROLE_KEY: z.string().trim().optional().default(''),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production') {
@@ -110,7 +113,18 @@ const envSchema = z
   });
 
 export function parseEnv(raw: NodeJS.ProcessEnv) {
-  return envSchema.parse(raw);
+  const normalized: NodeJS.ProcessEnv = {
+    ...raw,
+    SUPABASE_URL:
+      raw.SUPABASE_URL || raw.NEXT_PUBLIC_SUPABASE_URL || raw.VITE_SUPABASE_URL || '',
+    SUPABASE_ANON_KEY:
+      raw.SUPABASE_ANON_KEY ||
+      raw.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      raw.VITE_SUPABASE_ANON_KEY ||
+      '',
+    SUPABASE_SERVICE_ROLE_KEY: raw.SUPABASE_SERVICE_ROLE_KEY || '',
+  };
+  return envSchema.parse(normalized);
 }
 
 export const env = parseEnv(process.env);

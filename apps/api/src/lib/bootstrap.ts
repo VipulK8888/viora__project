@@ -10,8 +10,11 @@ let bootstrapPromise: Promise<void> | null = null;
 export async function ensureBaseRolesAndSettings(): Promise<void> {
   if (!bootstrapPromise) {
     bootstrapPromise = (async () => {
-      const roleCount = await prisma.role.count();
-      if (roleCount < 7) {
+      const [roleCount, ownerRole] = await Promise.all([
+        prisma.role.count(),
+        prisma.role.findUnique({ where: { code: 'OWNER' } }),
+      ]);
+      if (roleCount < 7 || !ownerRole) {
         const permissionEntries = Object.values(PERMISSIONS).map((code) => ({
         code,
         module: code.split(':')[0] || 'core',

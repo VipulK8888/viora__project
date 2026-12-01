@@ -68,6 +68,7 @@ describe('Viora Bills API Integration & Security Suite', () => {
       name: 'Test Merchant',
       email: 'merchant@viora-test.in',
       password: 'Password123',
+      birthday: '1997-04-12',
     });
     expect(reg.status).toBe(201);
     const verifyToken = reg.body.devVerifyToken as string;
@@ -277,6 +278,64 @@ describe('Viora Bills API Integration & Security Suite', () => {
     expect(pdfRes.status).toBe(200);
     expect(pdfRes.headers['content-type']).toContain('application/pdf');
     expect(pdfRes.body.slice(0, 4).toString()).toBe('%PDF');
+
+    // 11. Business Logo Upload, Fetch (no-store), and Delete
+    const tinyPng = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+      'hex',
+    );
+    const logoUpload = await agent
+      .post('/api/v1/business/settings/logo')
+      .set('X-CSRF-Token', csrf)
+      .attach('logo', tinyPng, { filename: 'company-logo.png', contentType: 'image/png' });
+    expect(logoUpload.status).toBe(200);
+    expect(logoUpload.body.logoPath).toBeTruthy();
+
+    const logoFetch = await agent.get('/api/v1/business/settings/logo');
+    expect(logoFetch.status).toBe(200);
+    expect(logoFetch.headers['cache-control']).toContain('no-store');
+    expect(logoFetch.headers['content-type']).toContain('image/png');
+
+    const logoDelete = await agent
+      .delete('/api/v1/business/settings/logo')
+      .set('X-CSRF-Token', csrf);
+    expect(logoDelete.status).toBe(200);
+    expect(logoDelete.body.logoPath).toBeNull();
+
+    const logoAfterDelete = await agent.get('/api/v1/business/settings/logo');
+    expect(logoAfterDelete.status).toBe(404);
+
+    // 12. Birthday-confirmed Forgot Password flow (without email reset link)
+    const wrongBirthdayCheck = await request(app)
+      .post('/api/v1/auth/forgot-password/verify-birthday')
+      .send({ email: 'merchant@viora-test.in', birthday: '1990-01-01' });
+    expect(wrongBirthdayCheck.status).toBe(400);
+
+    const validBirthdayCheck = await request(app)
+      .post('/api/v1/auth/forgot-password/verify-birthday')
+      .send({ email: 'merchant@viora-test.in', birthday: '1997-04-12' });
+    expect(validBirthdayCheck.status).toBe(200);
+    expect(validBirthdayCheck.body.verified).toBe(true);
+
+    const resetWrongBday = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'merchant@viora-test.in', birthday: '1990-01-01', password: 'NewPassword#2026' });
+    expect(resetWrongBday.status).toBe(400);
+
+    const resetOk = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'merchant@viora-test.in', birthday: '1997-04-12', password: 'NewPassword#2026' });
+    expect(resetOk.status).toBe(200);
+
+    const oldPassLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'merchant@viora-test.in', password: 'Password123' });
+    expect(oldPassLogin.status).toBe(401);
+
+    const newPassLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'merchant@viora-test.in', password: 'NewPassword#2026' });
+    expect(newPassLogin.status).toBe(200);
   });
 
   it('prevents concurrent duplicate invoice numbering when issuing multiple drafts simultaneously', async () => {
@@ -422,6 +481,48 @@ describe('Viora Bills API Integration & Security Suite', () => {
 
     // Suspended tenant session is immediately revoked (401)
     expect((await tenant2.get('/api/v1/invoices')).status).toBe(401);
+
+    // Admin CANNOT see Super Admin login or audit activity
+    const adminDashAfterSa = await adminAgent.get('/api/v1/admin/dashboard');
+    expect(adminDashAfterSa.status).toBe(200);
+    expect(adminDashAfterSa.body.kpis).not.toHaveProperty('failedJobs');
+    expect(adminDashAfterSa.body.kpis).toHaveProperty('pendingSubscriptions');
+    const adminDashAudits = adminDashAfterSa.body.recentAudits as Array<{
+      actorRole?: string | null;
+      actorEmail?: string | null;
+    }>;
+    expect(
+      adminDashAudits.some(
+        (a) => a.actorRole === 'SUPER_ADMIN' || a.actorEmail === 'superadmin@viorabills.in',
+      ),
+    ).toBe(false);
+
+    const adminAuditRes = await adminAgent.get('/api/v1/admin/audit');
+    expect(adminAuditRes.status).toBe(200);
+    const adminAuditRows = adminAuditRes.body.events as Array<{
+      actorRole?: string | null;
+      actorEmail?: string | null;
+    }>;
+    expect(adminAuditRows.length).toBeGreaterThanOrEqual(1);
+    expect(
+      adminAuditRows.some(
+        (a) => a.actorRole === 'SUPER_ADMIN' || a.actorEmail === 'superadmin@viorabills.in',
+      ),
+    ).toBe(false);
+
+    // Admin audit contains ADMIN events (e.g. LOGIN_SUCCEEDED) but zero SUPER_ADMIN rows
+    expect(
+      adminAuditRows.some((a) => a.actorEmail === 'admin@viorabills.in' && a.actorRole === 'ADMIN'),
+    ).toBe(true);
+
+    // Super Admin audit log still records Super Admin login events
+    const saAuditRes = await saAgent.get('/api/v1/superadmin/audit?action=LOGIN_SUCCEEDED');
+    expect(saAuditRes.status).toBe(200);
+    expect(
+      (saAuditRes.body.events as Array<{ actorRole?: string | null; actorEmail?: string | null }>).some(
+        (a) => a.actorRole === 'SUPER_ADMIN' && a.actorEmail === 'superadmin@viorabills.in',
+      ),
+    ).toBe(true);
 
     // Ensure hashPassword works cleanly as smoke check
     expect(await hashPassword('SmokeTest@123')).toContain('$argon2id$');

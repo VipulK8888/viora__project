@@ -168,6 +168,8 @@ model User {
   email                 String       @unique
   name                  String
   phone                 String?
+  birthday              String?      @map("birthday")
+  supabaseUserId        String?      @unique @map("supabase_user_id")
   passwordHash          String       @map("password_hash")
   platformRole          PlatformRole @default(USER) @map("platform_role")
   status                UserStatus   @default(PENDING_VERIFICATION)

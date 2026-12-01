@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import {
@@ -9,17 +9,18 @@ import {
 import {
   ArrowRight,
   Building2,
+  Calendar,
   CheckCircle2,
   KeyRound,
   Lock,
   Mail,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
-import { api, setCsrfToken } from '../lib/api';
+import { api, getCsrfToken, setCsrfToken } from '../lib/api';
 import { computeTotpCodeClient } from '../lib/totpPreview';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo, BrandMarkSvg } from '../components/BrandLogo';
+import { LoadingPanel } from '../components/ui';
 
 function BigBrandLogo() {
   return (
@@ -290,23 +291,32 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [birthday, setBirthday] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [devToken, setDevToken] = useState<string | null>(null);
+  const [supabasePendingEmail, setSupabasePendingEmail] = useState<string | null>(null);
+  const [resendNotice, setResendNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const res = await api.post<{ message: string; devVerifyToken?: string }>(
-        '/auth/register',
-        { name, email, phone, password },
-      );
+      const res = await api.post<{
+        message: string;
+        email?: string;
+        verificationProvider?: 'supabase' | 'outbox';
+        devVerifyToken?: string;
+      }>('/auth/register', { name, email, birthday, phone, password });
       if (res.devVerifyToken) {
         setDevToken(res.devVerifyToken);
+      } else if (res.verificationProvider === 'supabase') {
+        setSupabasePendingEmail(res.email || email);
       } else {
         navigate('/verify-email');
       }
@@ -316,6 +326,62 @@ export function RegisterPage() {
       setLoading(false);
     }
   };
+
+  const handleResend = async () => {
+    setError('');
+    setResendNotice('');
+    try {
+      const res = await api.post<{ message: string }>('/auth/resend-verification', {
+        email: supabasePendingEmail || email,
+      });
+      setResendNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to resend verification email');
+    }
+  };
+
+  if (supabasePendingEmail) {
+    return (
+      <AuthShell
+        title="Verify your email"
+        subtitle="Supabase Authentication sent a verification link to activate your account."
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-[#8FB4E3]/60 bg-slate-50 p-4 text-xs text-[#0D1A33]">
+            <div className="font-bold">Verification Email Sent via Supabase</div>
+            <p className="mt-1 text-slate-600">
+              We sent a confirmation link to <strong>{supabasePendingEmail}</strong>. Open that email and click the verification link before signing in.
+            </p>
+          </div>
+          {resendNotice && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              {resendNotice}
+            </div>
+          )}
+          {error && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={handleResend}
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 text-xs font-semibold text-[#0D1A33] hover:bg-slate-50"
+            >
+              Resend Verification Email
+            </button>
+            <Link
+              to="/login"
+              className="flex w-full items-center justify-center rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c]"
+            >
+              Proceed to Sign In
+            </Link>
+          </div>
+        </div>
+      </AuthShell>
+    );
+  }
 
   if (devToken) {
     return (
@@ -327,7 +393,7 @@ export function RegisterPage() {
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
             <div className="font-bold">Outbox Verification Token Ready</div>
             <p className="mt-1">
-              In production this link is sent via SMTP. Click below to verify immediately in local evaluation mode:
+              Configure Supabase keys for live email delivery, or click below to verify immediately in local evaluation mode:
             </p>
           </div>
           <Link
@@ -375,19 +441,38 @@ export function RegisterPage() {
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
           />
         </div>
-        <div>
-          <label htmlFor="register-phone" className="block text-xs font-semibold text-slate-700">
-            Phone (Optional)
-          </label>
-          <input
-            id="register-phone"
-            type="text"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+91 98230 00000"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
-          />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="register-birthday" className="block text-xs font-semibold text-slate-700">
+              Birthday (DOB) *
+            </label>
+            <input
+              id="register-birthday"
+              type="date"
+              value={birthday}
+              max={todayIso}
+              onChange={(e) => setBirthday(e.target.value)}
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label htmlFor="register-phone" className="block text-xs font-semibold text-slate-700">
+              Phone (Optional)
+            </label>
+            <input
+              id="register-phone"
+              type="text"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98230 00000"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#0D1A33] focus:outline-none"
+            />
+          </div>
         </div>
+        <p className="-mt-1.5 text-[11px] text-slate-500">
+          Your birthday is used to confirm your identity if you ever forget your password.
+        </p>
         <div>
           <label htmlFor="register-password" className="block text-xs font-semibold text-slate-700">
             Password (min 8 chars, uppercase, lowercase & number)
@@ -430,16 +515,37 @@ export function RegisterPage() {
 export function VerifyEmailPage() {
   const [params] = useSearchParams();
   const [token, setToken] = useState(params.get('token') || '');
+  const [resendEmail, setResendEmail] = useState('');
+  const [resendMsg, setResendMsg] = useState('');
   const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [msg, setMsg] = useState('');
-  const attemptedTokenRef = useRef<string | null>(null);
+  const attemptedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const hashRaw = typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : '';
+    const hashParams = new URLSearchParams(hashRaw);
+    const hashError = hashParams.get('error_description') || params.get('error_description');
+    if (hashError) {
+      setStatus('error');
+      setMsg(hashError);
+      return;
+    }
+
+    const accessToken = hashParams.get('access_token');
+    const tokenHash = params.get('token_hash');
+    const otpType = hashParams.get('type') || params.get('type') || undefined;
     const t = params.get('token');
-    if (t && attemptedTokenRef.current !== t) {
-      attemptedTokenRef.current = t;
+
+    const attemptKey = accessToken || tokenHash || t;
+    if (attemptKey && attemptedKeyRef.current !== attemptKey) {
+      attemptedKeyRef.current = attemptKey;
+      const body = accessToken
+        ? { accessToken, type: otpType }
+        : tokenHash
+          ? { tokenHash, type: otpType }
+          : { token: t };
       api
-        .post<{ message: string }>('/auth/verify-email', { token: t })
+        .post<{ message: string }>('/auth/verify-email', body)
         .then((r) => {
           setStatus('success');
           setMsg(r.message);
@@ -463,6 +569,20 @@ export function VerifyEmailPage() {
     }
   };
 
+  const handleResend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResendMsg('');
+    try {
+      const res = await api.post<{ message: string }>('/auth/resend-verification', {
+        email: resendEmail,
+      });
+      setResendMsg(res.message);
+    } catch (err) {
+      setStatus('error');
+      setMsg(err instanceof Error ? err.message : 'Could not resend verification email');
+    }
+  };
+
   return (
     <AuthShell title="Email Verification" subtitle="Activate your Viora Bills user account">
       {status === 'success' ? (
@@ -477,33 +597,60 @@ export function VerifyEmailPage() {
           </Link>
         </div>
       ) : (
-        <form onSubmit={handleManual} className="space-y-4">
+        <div className="space-y-5">
           {msg && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
               {msg}
             </div>
           )}
-          <div>
-            <label htmlFor="verify-email-token" className="block text-xs font-semibold text-slate-700">
-              Verification Token
+
+          <form onSubmit={handleManual} className="space-y-4">
+            <div>
+              <label htmlFor="verify-email-token" className="block text-xs font-semibold text-slate-700">
+                Verification Token
+              </label>
+              <input
+                id="verify-email-token"
+                type="text"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder="Paste verification token"
+                required
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white"
+            >
+              Verify Email
+            </button>
+          </form>
+
+          <form onSubmit={handleResend} className="space-y-2.5 border-t border-slate-200 pt-4">
+            <label htmlFor="resend-verify-email" className="block text-xs font-semibold text-slate-700">
+              Need a fresh Supabase verification email?
             </label>
-            <input
-              id="verify-email-token"
-              type="text"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="Paste verification token"
-              required
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white"
-          >
-            Verify Email
-          </button>
-        </form>
+            <div className="flex gap-2">
+              <input
+                id="resend-verify-email"
+                type="email"
+                required
+                value={resendEmail}
+                onChange={(e) => setResendEmail(e.target.value)}
+                placeholder="you@company.in"
+                className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-[#0D1A33] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#16274a]"
+              >
+                Resend
+              </button>
+            </div>
+            {resendMsg && <p className="text-xs font-medium text-emerald-700">{resendMsg}</p>}
+          </form>
+        </div>
       )}
     </AuthShell>
   );
@@ -511,59 +658,167 @@ export function VerifyEmailPage() {
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
-  const [sentMsg, setSentMsg] = useState('');
-  const [devResetToken, setDevResetToken] = useState('');
+  const [birthday, setBirthday] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [step, setStep] = useState<'confirm' | 'reset' | 'done'>('confirm');
+  const [doneMsg, setDoneMsg] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const submit = async (e: React.FormEvent) => {
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const handleConfirmBirthday = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
     try {
-      const res = await api.post<{ message: string; devResetToken?: string }>(
-        '/auth/forgot-password',
-        { email },
-      );
-      setSentMsg(res.message);
-      if (res.devResetToken) setDevResetToken(res.devResetToken);
+      await api.post('/auth/forgot-password/verify-birthday', { email, birthday });
+      setStep('reset');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Request failed');
+      setError(err instanceof Error ? err.message : 'Email or birthday verification failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (password !== confirmPassword) {
+      setError('New password and confirmation do not match');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.post<{ message: string }>('/auth/forgot-password', {
+        email,
+        birthday,
+        password,
+      });
+      setDoneMsg(res.message);
+      setStep('done');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update password');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <AuthShell title="Reset Password" subtitle="Request a secure password recovery link">
-      {sentMsg ? (
-        <div className="space-y-4 text-sm text-slate-700">
-          <p>{sentMsg}</p>
-          {devResetToken && (
-            <Link
-              to={`/reset-password?token=${devResetToken}`}
-              className="inline-flex w-full items-center justify-center rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white"
-            >
-              Open Reset Link (Dev Preview)
-            </Link>
-          )}
-          <Link to="/login" className="block text-center text-xs font-bold text-[#0D1A33]">
-            Back to Sign In
+    <AuthShell
+      title="Reset Password via Birthday"
+      subtitle="Confirm the email and birthday from registration to set a new password directly"
+    >
+      {step === 'done' ? (
+        <div className="space-y-4 text-center">
+          <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
+          <p className="text-sm font-medium text-slate-700">{doneMsg}</p>
+          <Link
+            to="/login"
+            className="inline-flex w-full items-center justify-center rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c]"
+          >
+            Sign In with New Password
           </Link>
         </div>
+      ) : step === 'reset' ? (
+        <form onSubmit={handleResetPassword} className="space-y-4">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            Birthday verified for <strong>{email}</strong>
+          </div>
+          <div>
+            <label htmlFor="forgot-new-password" className="block text-xs font-semibold text-slate-700">
+              New Password (min 8 chars, uppercase, lowercase & number)
+            </label>
+            <input
+              id="forgot-new-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="StrongPass1"
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="forgot-confirm-password" className="block text-xs font-semibold text-slate-700">
+              Confirm New Password
+            </label>
+            <input
+              id="forgot-confirm-password"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter new password"
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setStep('confirm');
+              }}
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex-1 rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c] disabled:opacity-60"
+            >
+              {loading ? 'Updating...' : 'Change Password'}
+            </button>
+          </div>
+        </form>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Enter your account email"
-            required
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          {error && <p className="text-xs text-rose-600">{error}</p>}
+        <form onSubmit={handleConfirmBirthday} className="space-y-4">
+          <div>
+            <label htmlFor="forgot-email" className="block text-xs font-semibold text-slate-700">
+              Registered Email Address
+            </label>
+            <input
+              id="forgot-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.in"
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="forgot-birthday" className="block text-xs font-semibold text-slate-700">
+              Registered Birthday (Date of Birth)
+            </label>
+            <div className="relative mt-1">
+              <Calendar className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                id="forgot-birthday"
+                type="date"
+                value={birthday}
+                max={todayIso}
+                onChange={(e) => setBirthday(e.target.value)}
+                required
+                className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
+              />
+            </div>
+          </div>
+          {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
           <button
             type="submit"
-            className="w-full rounded-xl bg-[#0D1A33] py-2.5 text-sm font-semibold text-white"
+            disabled={loading}
+            className="w-full rounded-xl bg-[#0D1A33] py-2.5 text-sm font-semibold text-white hover:bg-[#16274a] disabled:opacity-60"
           >
-            Send Reset Link
+            {loading ? 'Verifying Birthday...' : 'Verify Birthday & Continue'}
           </button>
+          <Link to="/login" className="block text-center text-xs font-bold text-[#0D1A33] hover:underline">
+            Back to Sign In
+          </Link>
         </form>
       )}
     </AuthShell>
@@ -849,7 +1104,7 @@ export function MfaGatePage() {
 }
 
 export function OnboardingPage() {
-  const { refetchAuth } = useAuth();
+  const { auth, isLoading, refetchAuth, logout } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [gstEnabled, setGstEnabled] = useState(true);
@@ -861,6 +1116,13 @@ export function OnboardingPage() {
   const [invoicePrefix, setInvoicePrefix] = useState('INV');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  if (isLoading) return <LoadingPanel label="Preparing business setup..." />;
+  if (!auth?.authenticated) return <Navigate to="/login" replace />;
+  if (auth.mfaRequired) return <Navigate to="/mfa" replace />;
+  if (auth.user?.platformRole === 'SUPER_ADMIN') return <Navigate to="/super-admin" replace />;
+  if (auth.user?.platformRole === 'ADMIN') return <Navigate to="/admin" replace />;
+  if (auth.activeBusiness) return <Navigate to="/app" replace />;
 
   const handleGstinChange = (val: string) => {
     const upper = val.toUpperCase();
@@ -874,18 +1136,21 @@ export function OnboardingPage() {
     setError('');
     setLoading(true);
     try {
+      if (auth.csrfToken) {
+        setCsrfToken(auth.csrfToken);
+      }
       await api.post('/business/onboarding', {
         name,
         gstEnabled,
-        gstin: gstEnabled && gstin ? gstin : undefined,
+        gstin: gstEnabled && gstin.trim() ? gstin.trim() : undefined,
         stateCode,
         city,
         addressLine1,
         phone,
-        invoicePrefix,
+        invoicePrefix: invoicePrefix.trim(),
       });
       await refetchAuth();
-      navigate('/app');
+      navigate('/app', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create workspace');
     } finally {
@@ -976,7 +1241,8 @@ export function OnboardingPage() {
               id="onboarding-invoice-prefix"
               type="text"
               value={invoicePrefix}
-              onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase())}
+              onChange={(e) => setInvoicePrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
+              minLength={2}
               maxLength={10}
               required
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm uppercase"
@@ -1035,6 +1301,14 @@ export function OnboardingPage() {
           className="w-full rounded-xl bg-[#FF6A2B] py-2.5 text-sm font-semibold text-white hover:bg-[#e5581c]"
         >
           {loading ? 'Creating Workspace...' : 'Launch Billing Workspace'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => logout().then(() => navigate('/login'))}
+          className="w-full text-center text-xs font-semibold text-slate-500 hover:text-[#0D1A33]"
+        >
+          Sign out and switch account
         </button>
       </form>
     </AuthShell>

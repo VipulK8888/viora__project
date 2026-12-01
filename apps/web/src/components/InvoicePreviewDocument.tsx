@@ -113,7 +113,7 @@ export function InvoicePreviewDocument({
           <div className="flex items-start gap-4">
             {biz.logoPath && (
               <img
-                src="/api/v1/business/settings/logo"
+                src={`/api/v1/business/settings/logo?v=${encodeURIComponent(biz.logoPath)}`}
                 alt={biz.name}
                 className="h-12 w-12 rounded-lg bg-white object-contain p-1 border border-slate-200"
               />

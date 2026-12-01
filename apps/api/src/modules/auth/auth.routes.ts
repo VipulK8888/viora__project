@@ -2,13 +2,23 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
+  forgotPasswordByBirthdaySchema,
   loginSchema,
   passwordSchema,
   registerSchema,
+  verifyBirthdaySchema,
 } from '@viora/shared';
 import { env, shouldExposeOutboxPreviewToken } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { ensureBaseRolesAndSettings } from '../../lib/bootstrap.js';
+import {
+  checkSupabaseEmailConfirmedByLogin,
+  isSupabaseAuthEnabled,
+  resendSupabaseVerificationEmail,
+  signUpWithSupabase,
+  syncSupabasePassword,
+  verifySupabaseEmailToken,
+} from '../../lib/supabase.js';
 import {
   decryptSecret,
   encryptSecret,
@@ -111,6 +121,7 @@ authRouter.get('/public-config', async (_req, res, next) => {
     res.json({
       enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
       enableMfa: env.ENABLE_MFA,
+      supabaseAuthEnabled: isSupabaseAuthEnabled(),
       enablePublicRegistration: flags.enablePublicRegistration !== false,
       maintenanceMode: flags.maintenanceMode === true,
     });
@@ -136,10 +147,27 @@ authRouter.post('/register', authLimiter, async (req, res, next) => {
       throw new AppError(409, 'EMAIL_EXISTS', 'An account with this email already exists.');
     }
 
-    const verifyToken = randomToken(24);
-    const verifyHash = sha256(verifyToken);
+    const useSupabase = isSupabaseAuthEnabled();
+    let supabaseUserId: string | null = null;
+    let supabaseEmailConfirmed = false;
+
+    if (useSupabase) {
+      const sb = await signUpWithSupabase({
+        email: input.email,
+        password: input.password,
+        name: input.name,
+        birthday: input.birthday,
+        phone: input.phone,
+      });
+      supabaseUserId = sb.supabaseUserId;
+      supabaseEmailConfirmed = sb.emailConfirmed;
+    }
+
+    const verifyToken = useSupabase ? null : randomToken(24);
+    const verifyHash = verifyToken ? sha256(verifyToken) : null;
     const passwordHash = await hashPassword(input.password);
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const expiresAt = verifyToken ? new Date(Date.now() + 24 * 60 * 60 * 1000) : null;
+    const isActive = useSupabase && supabaseEmailConfirmed;
 
     const user = await prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -147,21 +175,26 @@ authRouter.post('/register', authLimiter, async (req, res, next) => {
           name: input.name,
           email: input.email,
           phone: input.phone ?? null,
+          birthday: input.birthday,
+          supabaseUserId,
           passwordHash,
           platformRole: 'USER',
-          status: 'PENDING_VERIFICATION',
+          status: isActive ? 'ACTIVE' : 'PENDING_VERIFICATION',
+          emailVerifiedAt: isActive ? new Date() : null,
           emailVerifyTokenHash: verifyHash,
           emailVerifyExpiresAt: expiresAt,
         },
       });
 
-      const verifyLink = `${env.APP_ORIGIN}/verify-email?token=${verifyToken}`;
-      await enqueueOutboxJob(tx, 'EMAIL_VERIFICATION', {
-        to: created.email,
-        subject: 'Verify your Viora Bills email address',
-        text: `Welcome to Viora Bills, ${created.name}! Verify your account using this link: ${verifyLink}`,
-        verifyToken: env.NODE_ENV !== 'production' ? verifyToken : undefined,
-      });
+      if (!useSupabase && verifyToken) {
+        const verifyLink = `${env.APP_ORIGIN}/verify-email?token=${verifyToken}`;
+        await enqueueOutboxJob(tx, 'EMAIL_VERIFICATION', {
+          to: created.email,
+          subject: 'Verify your Viora Bills email address',
+          text: `Welcome to Viora Bills, ${created.name}! Verify your account using this link: ${verifyLink}`,
+          verifyToken: env.NODE_ENV !== 'production' ? verifyToken : undefined,
+        });
+      }
 
       await recordAuditEvent(tx, {
         actorUserId: created.id,
@@ -172,17 +205,25 @@ authRouter.post('/register', authLimiter, async (req, res, next) => {
         resourceId: created.id,
         ipAddress: req.clientIp,
         requestId: req.requestId,
+        metadata: { verificationProvider: useSupabase ? 'supabase' : 'outbox' },
       });
 
       return created;
     });
 
-    await processPendingOutboxJobs(5);
+    if (!useSupabase) {
+      await processPendingOutboxJobs(5);
+    }
 
     res.status(201).json({
-      message: 'Account created. Please verify your email address to continue.',
+      message: isActive
+        ? 'Account created. You may now sign in.'
+        : useSupabase
+          ? 'Account created. Please check your inbox for the Supabase email verification link before signing in.'
+          : 'Account created. Please verify your email address to continue.',
       email: user.email,
-      ...(shouldExposeOutboxPreviewToken() ? { devVerifyToken: verifyToken } : {}),
+      verificationProvider: useSupabase ? 'supabase' : 'outbox',
+      ...(verifyToken && shouldExposeOutboxPreviewToken() ? { devVerifyToken: verifyToken } : {}),
     });
   } catch (err) {
     next(err);
@@ -191,35 +232,68 @@ authRouter.post('/register', authLimiter, async (req, res, next) => {
 
 authRouter.post('/verify-email', authLimiter, async (req, res, next) => {
   try {
-    const { token } = z.object({ token: z.string().min(10) }).parse(req.body);
-    const tokenHash = sha256(token);
+    const payload = z
+      .object({
+        token: z.string().min(10).optional(),
+        accessToken: z.string().min(10).optional(),
+        tokenHash: z.string().min(10).optional(),
+        type: z.string().optional(),
+      })
+      .parse(req.body);
 
-    const user = await prisma.user.findFirst({
-      where: { emailVerifyTokenHash: tokenHash },
-    });
+    let user: Awaited<ReturnType<typeof prisma.user.findFirst>> = null;
+    let verifiedSupabaseId: string | null = null;
 
-    if (!user || !user.emailVerifyExpiresAt || user.emailVerifyExpiresAt < new Date()) {
-      throw new AppError(400, 'INVALID_TOKEN', 'Verification link is invalid or expired.');
+    if (payload.accessToken || payload.tokenHash) {
+      if (!isSupabaseAuthEnabled()) {
+        throw new AppError(400, 'SUPABASE_NOT_CONFIGURED', 'Supabase authentication is not configured');
+      }
+      const sbUser = await verifySupabaseEmailToken({
+        accessToken: payload.accessToken,
+        tokenHash: payload.tokenHash,
+        type: payload.type,
+      });
+      verifiedSupabaseId = sbUser.supabaseUserId;
+      user = await prisma.user.findFirst({
+        where: {
+          OR: [{ supabaseUserId: sbUser.supabaseUserId }, { email: sbUser.email }],
+        },
+      });
+      if (!user) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'No Viora Bills account matches this verified email.');
+      }
+    } else if (payload.token) {
+      const tokenHash = sha256(payload.token);
+      user = await prisma.user.findFirst({
+        where: { emailVerifyTokenHash: tokenHash },
+      });
+
+      if (!user || !user.emailVerifyExpiresAt || user.emailVerifyExpiresAt < new Date()) {
+        throw new AppError(400, 'INVALID_TOKEN', 'Verification link is invalid or expired.');
+      }
+    } else {
+      throw new AppError(400, 'INVALID_TOKEN', 'Verification token is required.');
     }
 
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
-        where: { id: user.id },
+        where: { id: user!.id },
         data: {
           status: 'ACTIVE',
-          emailVerifiedAt: new Date(),
+          emailVerifiedAt: user!.emailVerifiedAt ?? new Date(),
+          ...(verifiedSupabaseId && !user!.supabaseUserId ? { supabaseUserId: verifiedSupabaseId } : {}),
           emailVerifyTokenHash: null,
           emailVerifyExpiresAt: null,
         },
       });
 
       await recordAuditEvent(tx, {
-        actorUserId: user.id,
-        actorEmail: user.email,
-        actorRole: user.platformRole,
+        actorUserId: user!.id,
+        actorEmail: user!.email,
+        actorRole: user!.platformRole,
         action: 'EMAIL_VERIFIED',
         resourceType: 'User',
-        resourceId: user.id,
+        resourceId: user!.id,
         ipAddress: req.clientIp,
         requestId: req.requestId,
       });
@@ -238,25 +312,31 @@ authRouter.post('/resend-verification', authLimiter, async (req, res, next) => {
     let devToken: string | undefined;
 
     if (user && user.status === 'PENDING_VERIFICATION') {
-      const verifyToken = randomToken(24);
-      devToken = verifyToken;
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          emailVerifyTokenHash: sha256(verifyToken),
-          emailVerifyExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        },
-      });
-      await enqueueOutboxJob(prisma, 'EMAIL_VERIFICATION', {
-        to: user.email,
-        subject: 'Viora Bills — Email Verification',
-        text: `Verify your account: ${env.APP_ORIGIN}/verify-email?token=${verifyToken}`,
-      });
-      await processPendingOutboxJobs(5);
+      if (isSupabaseAuthEnabled() && user.supabaseUserId) {
+        await resendSupabaseVerificationEmail(user.email);
+      } else {
+        const verifyToken = randomToken(24);
+        devToken = verifyToken;
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            emailVerifyTokenHash: sha256(verifyToken),
+            emailVerifyExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          },
+        });
+        await enqueueOutboxJob(prisma, 'EMAIL_VERIFICATION', {
+          to: user.email,
+          subject: 'Viora Bills — Email Verification',
+          text: `Verify your account: ${env.APP_ORIGIN}/verify-email?token=${verifyToken}`,
+        });
+        await processPendingOutboxJobs(5);
+      }
     }
 
     res.json({
-      message: 'If the account requires verification, a new link has been queued.',
+      message: isSupabaseAuthEnabled()
+        ? 'If the account requires verification, Supabase has re-sent the verification email.'
+        : 'If the account requires verification, a new link has been queued.',
       ...(shouldExposeOutboxPreviewToken() && devToken ? { devVerifyToken: devToken } : {}),
     });
   } catch (err) {
@@ -291,11 +371,28 @@ authRouter.post('/login', authLimiter, async (req, res, next) => {
     }
 
     if (user.status === 'PENDING_VERIFICATION') {
-      throw new AppError(
-        403,
-        'EMAIL_NOT_VERIFIED',
-        'Please verify your email address before signing in.',
-      );
+      if (isSupabaseAuthEnabled() && user.supabaseUserId) {
+        const sbCheck = await checkSupabaseEmailConfirmedByLogin(input.email, input.password);
+        if (sbCheck?.emailConfirmed) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              status: 'ACTIVE',
+              emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+              emailVerifyTokenHash: null,
+              emailVerifyExpiresAt: null,
+            },
+          });
+          user.status = 'ACTIVE';
+        }
+      }
+      if (user.status === 'PENDING_VERIFICATION') {
+        throw new AppError(
+          403,
+          'EMAIL_NOT_VERIFIED',
+          'Please verify your email address before signing in.',
+        );
+      }
     }
     if (user.status === 'DISABLED') {
       throw new AppError(403, 'ACCOUNT_DISABLED', 'Your user account has been disabled.');
@@ -651,33 +748,63 @@ authRouter.post('/reauth', authenticateSession, verifyCsrf, requireMfaVerified, 
   }
 });
 
-authRouter.post('/forgot-password', authLimiter, async (req, res, next) => {
+authRouter.post('/forgot-password/verify-birthday', authLimiter, async (req, res, next) => {
   try {
-    const { email } = z.object({ email: z.string().trim().toLowerCase().email() }).parse(req.body);
-    const user = await prisma.user.findUnique({ where: { email } });
-    let devResetToken: string | undefined;
+    const input = verifyBirthdaySchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email: input.email } });
 
-    if (user && user.status !== 'DISABLED') {
-      const resetToken = randomToken(24);
-      devResetToken = resetToken;
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          resetTokenHash: sha256(resetToken),
-          resetExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
-        },
-      });
-      await enqueueOutboxJob(prisma, 'PASSWORD_RESET', {
-        to: user.email,
-        subject: 'Viora Bills — Password Reset Request',
-        text: `Reset your password: ${env.APP_ORIGIN}/reset-password?token=${resetToken}`,
-      });
-      await processPendingOutboxJobs(5);
+    if (!user || user.status === 'DISABLED' || !user.birthday || user.birthday !== input.birthday) {
+      throw new AppError(400, 'BIRTHDAY_MISMATCH', 'Email address or birthday did not match our records.');
     }
 
     res.json({
-      message: 'If an active account matches that email, a password reset link has been sent.',
-      ...(shouldExposeOutboxPreviewToken() && devResetToken ? { devResetToken } : {}),
+      verified: true,
+      message: 'Birthday confirmed. Please enter your new password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/forgot-password', authLimiter, async (req, res, next) => {
+  try {
+    const input = forgotPasswordByBirthdaySchema.parse(req.body);
+    const user = await prisma.user.findUnique({ where: { email: input.email } });
+
+    if (!user || user.status === 'DISABLED' || !user.birthday || user.birthday !== input.birthday) {
+      throw new AppError(400, 'BIRTHDAY_MISMATCH', 'Email address or birthday did not match our records.');
+    }
+
+    const passwordHash = await hashPassword(input.password);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash,
+          resetTokenHash: null,
+          resetExpiresAt: null,
+        },
+      });
+      await tx.session.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await recordAuditEvent(tx, {
+        actorUserId: user.id,
+        actorEmail: user.email,
+        actorRole: user.platformRole,
+        action: 'PASSWORD_RESET_BY_BIRTHDAY_COMPLETED',
+        resourceType: 'User',
+        resourceId: user.id,
+        ipAddress: req.clientIp,
+        requestId: req.requestId,
+      });
+    });
+
+    await syncSupabasePassword(user.supabaseUserId, input.password);
+
+    res.json({
+      message: 'Password updated successfully. You can now sign in with your new password.',
     });
   } catch (err) {
     next(err);
@@ -880,6 +1007,7 @@ authRouter.get('/me', async (req, res, next) => {
         publicConfig: {
           enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
           enableMfa: env.ENABLE_MFA,
+          supabaseAuthEnabled: isSupabaseAuthEnabled(),
           enablePublicRegistration: flags.enablePublicRegistration !== false,
           maintenanceMode: flags.maintenanceMode === true,
         },
@@ -913,6 +1041,7 @@ authRouter.get('/me', async (req, res, next) => {
         publicConfig: {
           enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
           enableMfa: env.ENABLE_MFA,
+          supabaseAuthEnabled: isSupabaseAuthEnabled(),
           enablePublicRegistration: flags.enablePublicRegistration !== false,
           maintenanceMode: flags.maintenanceMode === true,
         },
@@ -981,6 +1110,7 @@ authRouter.get('/me', async (req, res, next) => {
       publicConfig: {
         enableDemoQuickfill: env.ENABLE_DEMO_QUICKFILL,
         enableMfa: env.ENABLE_MFA,
+        supabaseAuthEnabled: isSupabaseAuthEnabled(),
         enablePublicRegistration: flags.enablePublicRegistration !== false,
         maintenanceMode: flags.maintenanceMode === true,
       },

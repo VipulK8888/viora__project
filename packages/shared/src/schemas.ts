@@ -22,10 +22,37 @@ export const passwordSchema = z
   .regex(/[a-z]/, 'Password must include a lowercase letter')
   .regex(/[0-9]/, 'Password must include a number');
 
+export const birthdaySchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid birthday (YYYY-MM-DD)')
+  .refine((val) => {
+    const [y, m, d] = val.split('-').map(Number);
+    if (!y || !m || !d || y < 1900) return false;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+      return false;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    return val <= today;
+  }, 'Enter a valid past birthday date (YYYY-MM-DD)');
+
 export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(120),
   email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  birthday: birthdaySchema,
   phone: z.string().trim().max(20).optional(),
+  password: passwordSchema,
+});
+
+export const verifyBirthdaySchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  birthday: birthdaySchema,
+});
+
+export const forgotPasswordByBirthdaySchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  birthday: birthdaySchema,
   password: passwordSchema,
 });
 

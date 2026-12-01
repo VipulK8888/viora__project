@@ -242,7 +242,16 @@ describe('Subscription Quota, Super Admin Pricing/QR & Admin Verification', () =
     expect(paySubmit.status).toBe(201);
     const paymentId = paySubmit.body.payment.id as string;
 
-    // 5. Admin checks payment received and verifies it
+    // 5. Super Admin dashboard shows pending payment metrics accurately before review
+    const saDashBefore = await superAgent.get('/api/v1/superadmin/dashboard');
+    expect(saDashBefore.status).toBe(200);
+    expect(saDashBefore.body.kpis.totalUsers).toBeGreaterThanOrEqual(1);
+    expect(saDashBefore.body.kpis.totalAdmins).toBeGreaterThanOrEqual(2);
+    expect(saDashBefore.body.kpis.freeUsers).toBeGreaterThanOrEqual(1);
+    expect(saDashBefore.body.kpis.pendingSubscriptionPayments).toBeGreaterThanOrEqual(1);
+    expect(Number(saDashBefore.body.kpis.pendingSubscriptionAmount)).toBeGreaterThanOrEqual(799);
+
+    // Admin checks payment received and verifies it
     const adminList = await adminAgent.get('/api/v1/admin/subscriptions?status=PENDING');
     expect(adminList.status).toBe(200);
     expect(adminList.body.payments.some((p: { id: string }) => p.id === paymentId)).toBe(true);
@@ -253,6 +262,18 @@ describe('Subscription Quota, Super Admin Pricing/QR & Admin Verification', () =
       .send({ decision: 'VERIFIED', reviewNote: 'Confirmed in bank statement' });
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.business.subscriptionPlan).toBe('PAID');
+
+    // Super Admin dashboard reflects updated Paid Users and Pending Payments counts after verification
+    const saDashAfter = await superAgent.get('/api/v1/superadmin/dashboard');
+    expect(saDashAfter.status).toBe(200);
+    expect(saDashAfter.body.kpis.paidUsers).toBe(saDashBefore.body.kpis.paidUsers + 1);
+    expect(saDashAfter.body.kpis.pendingSubscriptionPayments).toBe(
+      saDashBefore.body.kpis.pendingSubscriptionPayments - 1,
+    );
+    expect(Number(saDashAfter.body.kpis.pendingSubscriptionAmount)).toBeCloseTo(
+      Number(saDashBefore.body.kpis.pendingSubscriptionAmount) - 799,
+      2,
+    );
 
     // 6. Now user has PAID plan and can issue the 12th bill without daily limit
     const twelfth = await createAndIssue(12);

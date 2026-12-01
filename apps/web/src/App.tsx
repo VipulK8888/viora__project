@@ -73,9 +73,6 @@ const AdminBusinessesPage = lazy(() =>
 const AdminTicketsPage = lazy(() =>
   import('./pages/admin/AdminTicketsPage').then((m) => ({ default: m.AdminTicketsPage })),
 );
-const AdminMonitoringPage = lazy(() =>
-  import('./pages/admin/AdminMonitoringPage').then((m) => ({ default: m.AdminMonitoringPage })),
-);
 const AdminSubscriptionsPage = lazy(() =>
   import('./pages/admin/AdminSubscriptionsPage').then((m) => ({
     default: m.AdminSubscriptionsPage,
@@ -364,6 +361,14 @@ export function App() {
                   </ProtectedUserPortal>
                 }
               />
+              <Route
+                path="/app/subscription"
+                element={
+                  <ProtectedUserPortal>
+                    <SettingsPage forcedTab="subscription" />
+                  </ProtectedUserPortal>
+                }
+              />
 
               {/* Portal 2: Admin Operations Portal */}
               <Route
@@ -398,14 +403,7 @@ export function App() {
                   </ProtectedAdminPortal>
                 }
               />
-              <Route
-                path="/admin/monitoring"
-                element={
-                  <ProtectedAdminPortal>
-                    <AdminMonitoringPage />
-                  </ProtectedAdminPortal>
-                }
-              />
+              <Route path="/admin/monitoring" element={<Navigate to="/admin" replace />} />
 
               {/* Portal 3: Super Admin Governance Portal */}
               <Route

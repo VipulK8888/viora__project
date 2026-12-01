@@ -51,12 +51,16 @@ superadminRouter.use(authenticateSession, requirePortal(['SUPER_ADMIN']));
 // Global Governance Dashboard (Tenant volume explicitly distinguished from platform revenue)
 superadminRouter.get('/dashboard', requirePermission(PERMISSIONS.SUPERADMIN_DASHBOARD), async (_req, res, next) => {
   try {
+    const now = new Date();
     const [
       activeBusinesses,
       suspendedBusinesses,
       closedBusinesses,
       totalUsers,
       totalAdmins,
+      freeUsers,
+      paidUsers,
+      pendingSubscriptionAgg,
       pendingApprovals,
       pendingPrivacy,
       openTickets,
@@ -69,7 +73,26 @@ superadminRouter.get('/dashboard', requirePermission(PERMISSIONS.SUPERADMIN_DASH
       prisma.business.count({ where: { status: 'SUSPENDED' } }),
       prisma.business.count({ where: { status: 'CLOSED' } }),
       prisma.user.count({ where: { platformRole: 'USER' } }),
-      prisma.user.count({ where: { platformRole: { in: ['ADMIN', 'SUPER_ADMIN'] } } }),
+      prisma.user.count({ where: { platformRole: 'ADMIN' } }),
+      prisma.business.count({
+        where: {
+          OR: [
+            { subscriptionPlan: 'FREE' },
+            { subscriptionPlan: 'PAID', subscriptionExpiresAt: { lte: now } },
+          ],
+        },
+      }),
+      prisma.business.count({
+        where: {
+          subscriptionPlan: 'PAID',
+          OR: [{ subscriptionExpiresAt: null }, { subscriptionExpiresAt: { gt: now } }],
+        },
+      }),
+      prisma.subscriptionPayment.aggregate({
+        where: { status: 'PENDING' },
+        _count: { id: true },
+        _sum: { amount: true },
+      }),
       prisma.accessRequest.count({ where: { status: 'PENDING' } }),
       prisma.privacyRequest.count({ where: { status: { in: ['PENDING', 'IN_REVIEW'] } } }),
       prisma.supportTicket.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
@@ -99,6 +122,10 @@ superadminRouter.get('/dashboard', requirePermission(PERMISSIONS.SUPERADMIN_DASH
         closedBusinesses,
         totalUsers,
         totalAdmins,
+        freeUsers,
+        paidUsers,
+        pendingSubscriptionPayments: pendingSubscriptionAgg._count.id,
+        pendingSubscriptionAmount: Number(pendingSubscriptionAgg._sum.amount ?? 0).toFixed(2),
         pendingApprovals,
         pendingPrivacy,
         openTickets,

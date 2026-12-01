@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@prisma/client": "^6.6.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@viora/shared": "*",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",

@@ -21,10 +21,20 @@ export function resolveSafeStoragePath(storageKey: string): string {
 
 export function detectImageExtension(
   buffer: Buffer,
-  mimetype: string,
+  mimetype?: string,
 ): '.png' | '.jpg' | '.webp' | null {
+  const mime = (mimetype || '').toLowerCase();
+  const allowsPng = !mime || mime === 'image/png' || mime === 'image/x-png' || mime === 'application/octet-stream';
+  const allowsJpeg =
+    !mime ||
+    mime === 'image/jpeg' ||
+    mime === 'image/jpg' ||
+    mime === 'image/pjpeg' ||
+    mime === 'application/octet-stream';
+  const allowsWebp = !mime || mime === 'image/webp' || mime === 'application/octet-stream';
+
   if (
-    mimetype === 'image/png' &&
+    allowsPng &&
     buffer.length >= 8 &&
     buffer[0] === 0x89 &&
     buffer[1] === 0x50 &&
@@ -34,7 +44,7 @@ export function detectImageExtension(
     return '.png';
   }
   if (
-    mimetype === 'image/jpeg' &&
+    allowsJpeg &&
     buffer.length >= 3 &&
     buffer[0] === 0xff &&
     buffer[1] === 0xd8 &&
@@ -43,7 +53,7 @@ export function detectImageExtension(
     return '.jpg';
   }
   if (
-    mimetype === 'image/webp' &&
+    allowsWebp &&
     buffer.length >= 12 &&
     buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
     buffer.subarray(8, 12).toString('ascii') === 'WEBP'

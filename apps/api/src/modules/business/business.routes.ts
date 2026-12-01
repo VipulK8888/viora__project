@@ -40,12 +40,24 @@ import { AppError } from '../../middleware/errorHandler.js';
 
 export const businessRouter = Router();
 
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/x-png',
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/webp',
+  'application/octet-stream',
+]);
+
 const logoUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024 },
+  limits: { fileSize: 4 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
-    if (!allowed.includes(file.mimetype)) {
+    const mime = (file.mimetype || '').toLowerCase();
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const extOk = ['.png', '.jpg', '.jpeg', '.webp'].includes(ext);
+    if (!ALLOWED_IMAGE_MIMES.has(mime) && !extOk) {
       cb(new AppError(400, 'INVALID_FILE_TYPE', 'Logo must be PNG, JPEG, or WebP'));
       return;
     }
@@ -318,13 +330,58 @@ businessRouter.get(
       if (!settings?.logoPath) {
         throw new AppError(404, 'NO_LOGO', 'Business logo not configured');
       }
-      const buffer = await readPrivateFile(settings.logoPath);
+      let buffer: Buffer;
+      try {
+        buffer = await readPrivateFile(settings.logoPath);
+      } catch {
+        throw new AppError(404, 'NO_LOGO', 'Business logo file is missing; please upload a new logo');
+      }
       const ext = path.extname(settings.logoPath).toLowerCase();
       res.setHeader(
         'Content-Type',
         ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : 'image/png',
       );
+      res.setHeader('Cache-Control', 'no-store');
       res.send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+businessRouter.delete(
+  '/settings/logo',
+  authenticateSession,
+  verifyCsrf,
+  requireActiveBusiness,
+  requirePermission(PERMISSIONS.BUSINESS_MANAGE),
+  async (req, res, next) => {
+    try {
+      const businessId = req.auth!.activeBusinessId!;
+      const prevSettings = await prisma.businessSettings.findUnique({
+        where: { businessId },
+        select: { logoPath: true },
+      });
+      await prisma.$transaction(async (tx) => {
+        await tx.businessSettings.update({
+          where: { businessId },
+          data: { logoPath: null },
+        });
+        await recordAuditEvent(tx, {
+          actorUserId: req.auth!.userId,
+          actorEmail: req.auth!.email,
+          actorRole: req.auth!.platformRole,
+          businessId,
+          action: 'BUSINESS_LOGO_REMOVED',
+          resourceType: 'BusinessSettings',
+          ipAddress: req.clientIp,
+          requestId: req.requestId,
+        });
+      });
+      if (prevSettings?.logoPath) {
+        await deletePrivateFile(prevSettings.logoPath);
+      }
+      res.json({ message: 'Logo removed', logoPath: null });
     } catch (err) {
       next(err);
     }

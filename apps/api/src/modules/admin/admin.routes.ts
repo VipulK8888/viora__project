@@ -34,7 +34,7 @@ adminRouter.get('/dashboard', requirePermission(PERMISSIONS.ADMIN_DASHBOARD), as
       pendingUsers,
       openTickets,
       escalatedTickets,
-      failedJobs,
+      pendingSubscriptions,
       pendingApprovals,
       recentAudits,
     ] = await Promise.all([
@@ -44,10 +44,10 @@ adminRouter.get('/dashboard', requirePermission(PERMISSIONS.ADMIN_DASHBOARD), as
       prisma.user.count({ where: { status: 'PENDING_VERIFICATION', platformRole: 'USER' } }),
       prisma.supportTicket.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
       prisma.supportTicket.count({ where: { status: 'ESCALATED' } }),
-      prisma.outboxJob.count({ where: { status: 'FAILED' } }),
+      prisma.subscriptionPayment.count({ where: { status: 'PENDING' } }),
       prisma.accessRequest.count({ where: { status: 'PENDING' } }),
       prisma.auditEvent.findMany({
-        where: { actorRole: { in: ['ADMIN', 'SUPER_ADMIN'] } },
+        where: { actorRole: 'ADMIN' },
         orderBy: { createdAt: 'desc' },
         take: 10,
       }),
@@ -61,7 +61,7 @@ adminRouter.get('/dashboard', requirePermission(PERMISSIONS.ADMIN_DASHBOARD), as
         pendingUsers,
         openTickets,
         escalatedTickets,
-        failedJobs,
+        pendingSubscriptions,
         pendingApprovals,
       },
       recentAudits,
@@ -202,7 +202,7 @@ adminRouter.get(
           },
         }),
         prisma.auditEvent.findMany({
-          where: { businessId },
+          where: { businessId, actorRole: { not: 'SUPER_ADMIN' } },
           orderBy: { createdAt: 'desc' },
           take: 20,
         }),
@@ -605,11 +605,11 @@ adminRouter.patch('/announcements/:id', verifyCsrf, requirePermission(PERMISSION
   }
 });
 
-// Admin Scoped Audit Trail
+// Admin Scoped Audit Trail (never exposes Super Admin logins or actions)
 adminRouter.get('/audit', requirePermission(PERMISSIONS.ADMIN_AUDIT_READ), async (_req, res, next) => {
   try {
     const events = await prisma.auditEvent.findMany({
-      where: { actorRole: { in: ['ADMIN', 'SUPER_ADMIN'] } },
+      where: { actorRole: 'ADMIN' },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });

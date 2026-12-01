@@ -41,6 +41,7 @@ export interface AuthMeResponse {
   publicConfig?: {
     enableDemoQuickfill: boolean;
     enableMfa?: boolean;
+    supabaseAuthEnabled?: boolean;
     enablePublicRegistration: boolean;
     maintenanceMode: boolean;
   };

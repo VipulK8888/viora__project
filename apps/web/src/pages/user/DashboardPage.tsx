@@ -174,7 +174,7 @@ export function DashboardPage() {
               : ` ${subData.subscription.remainingToday} remaining today.`}
           </div>
           <Link
-            to="/app/settings?tab=subscription"
+            to="/app/subscription"
             className="rounded-lg bg-[#0D1A33] px-3 py-1.5 font-semibold text-white hover:bg-[#16274a]"
           >
             Upgrade to Unlimited (₹{subData.offer.priceInr}/{subData.offer.durationDays}d)
