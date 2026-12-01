@@ -35,20 +35,20 @@ export function BrandLogo({
   return (
     <div className="flex items-center gap-2.5">
       <BrandMarkSvg className="h-9 w-9 shrink-0 drop-shadow-xs" />
-      <div className={`h-7 w-px shrink-0 ${dark ? 'bg-white/25' : 'bg-[#0D1A33]/30'}`} />
+      <div className={`h-7 w-px shrink-0 ${dark ? 'bg-white/25' : 'bg-[#0D1A33]/30 dark:bg-white/25'}`} />
       <div className="leading-none">
         <div className="font-display text-sm font-extrabold tracking-tight uppercase">
-          <span className={dark ? 'text-white' : 'text-[#0D1A33]'}>VIORA</span>{' '}
+          <span className={dark ? 'text-white' : 'text-[#0D1A33] dark:text-white'}>VIORA</span>{' '}
           <span className="italic text-[#538FE2]">BILLS</span>
         </div>
         {subtitle ? (
-          <div className={`mt-1 text-[10px] font-medium ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+          <div className={`mt-1 text-[10px] font-medium ${dark ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}`}>
             {subtitle}
           </div>
         ) : (
           <div
             className={`mt-1 flex items-center gap-1 text-[8px] font-semibold tracking-wider uppercase ${
-              dark ? 'text-slate-300' : 'text-[#0D1A33]'
+              dark ? 'text-slate-300' : 'text-[#0D1A33] dark:text-slate-300'
             }`}
           >
             <span>BILLING</span>

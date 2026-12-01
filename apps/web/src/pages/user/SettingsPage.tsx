@@ -508,7 +508,11 @@ export function SettingsPage({ forcedTab }: { forcedTab?: SettingsTab } = {}) {
           {tab === 'profile' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div
+                  className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white ${
+                    settingsRes?.business.settings.logoPath && !logoLoadError ? 'qr-light-surface' : ''
+                  }`}
+                >
                   {settingsRes?.business.settings.logoPath && !logoLoadError ? (
                     <img
                       src={`/api/v1/business/settings/logo?v=${encodeURIComponent(settingsRes.business.settings.logoPath)}&r=${logoVersion}`}
@@ -1103,7 +1107,7 @@ export function SettingsPage({ forcedTab }: { forcedTab?: SettingsTab } = {}) {
                   <img
                     src="/api/v1/business/subscription/qr"
                     alt="Subscription Payment QR Code"
-                    className="mt-3 h-48 w-48 rounded-xl border border-slate-200 bg-white object-contain p-2 shadow-xs"
+                    className="qr-light-surface mt-3 h-48 w-48 rounded-xl border border-slate-200 bg-white object-contain p-2 shadow-xs"
                   />
                 ) : (
                   <div className="mt-3 flex h-40 w-40 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-3 text-xs text-slate-400">
@@ -1193,7 +1197,7 @@ export function SettingsPage({ forcedTab }: { forcedTab?: SettingsTab } = {}) {
                       <p className="text-xs text-slate-600">
                         Scan the new QR code and enter the 6-digit code to atomically replace your authenticator secret.
                       </p>
-                      <img src={reEnrollData.qrDataUrl} alt="New MFA QR" className="h-32 w-32 bg-white p-1" />
+                      <img src={reEnrollData.qrDataUrl} alt="New MFA QR" className="qr-light-surface h-32 w-32 rounded-lg bg-white p-1" />
                       <code className="block text-xs font-bold">{reEnrollData.secretBase32}</code>
                       <div className="flex gap-2">
                         <input
@@ -1237,7 +1241,7 @@ export function SettingsPage({ forcedTab }: { forcedTab?: SettingsTab } = {}) {
                     </button>
                   ) : (
                     <div className="space-y-3 rounded-xl bg-slate-50 p-3">
-                      <img src={mfaSetup.qrDataUrl} alt="MFA QR" className="h-32 w-32 bg-white p-1" />
+                      <img src={mfaSetup.qrDataUrl} alt="MFA QR" className="qr-light-surface h-32 w-32 rounded-lg bg-white p-1" />
                       <code className="block text-xs font-bold">{mfaSetup.secretBase32}</code>
                       <div className="flex gap-2">
                         <input

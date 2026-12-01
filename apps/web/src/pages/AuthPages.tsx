@@ -14,11 +14,14 @@ import {
   KeyRound,
   Lock,
   Mail,
+  Moon,
   ShieldCheck,
+  Sun,
 } from 'lucide-react';
 import { api, getCsrfToken, setCsrfToken } from '../lib/api';
 import { computeTotpCodeClient } from '../lib/totpPreview';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { BrandLogo, BrandMarkSvg } from '../components/BrandLogo';
 import { LoadingPanel } from '../components/ui';
 
@@ -59,6 +62,7 @@ function AuthShell({
   subtitle: string;
   children: React.ReactNode;
 }) {
+  const { theme, toggleTheme } = useTheme();
   return (
     <div className="flex min-h-screen">
       {/* Left 50% split with big company logo */}
@@ -68,7 +72,25 @@ function AuthShell({
       </div>
 
       {/* Right 50% split with login form */}
-      <div className="flex w-full flex-1 flex-col items-center justify-center bg-[#F4F7FB] p-6 sm:p-12 lg:w-1/2">
+      <div className="relative flex w-full flex-1 flex-col items-center justify-center bg-[#F4F7FB] p-6 sm:p-12 lg:w-1/2">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50 sm:right-6 sm:top-6"
+        >
+          {theme === 'dark' ? (
+            <>
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+              <span>White</span>
+            </>
+          ) : (
+            <>
+              <Moon className="h-3.5 w-3.5 text-[#0D1A33]" />
+              <span>Dark</span>
+            </>
+          )}
+        </button>
         <div className="mb-6 lg:hidden">
           <BrandLogo subtitle="Billing Suite" />
         </div>
@@ -1033,7 +1055,7 @@ export function MfaGatePage() {
             <img
               src={setupData.qrDataUrl}
               alt="MFA QR Code"
-              className="mx-auto h-40 w-40 rounded-lg border border-slate-200 bg-white p-2"
+              className="qr-light-surface mx-auto h-40 w-40 rounded-lg border border-slate-200 bg-white p-2"
             />
             <p className="mt-2 text-xs text-slate-600">
               Scan with Google Authenticator / Authy, or enter secret:

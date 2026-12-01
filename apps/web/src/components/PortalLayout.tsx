@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Package,
   Plus,
   Receipt,
@@ -19,10 +20,12 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { BrandLogo } from './BrandLogo';
 
 interface NavItem {
@@ -40,6 +43,7 @@ export function PortalLayout({
   children: React.ReactNode;
 }) {
   const { auth, logout, switchBusiness } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -105,6 +109,7 @@ export function PortalLayout({
         <div className="border-b border-white/10 px-4 py-2.5">
           <select
             id="portal-active-business"
+            data-sidebar-control="true"
             value={auth.activeBusiness?.id ?? ''}
             onChange={(e) => switchBusiness(e.target.value)}
             className="w-full rounded-md border border-white/15 bg-[#16274A] px-2 py-1.5 text-xs font-medium text-white focus:border-[#FF6A2B] focus:outline-none"
@@ -178,7 +183,26 @@ export function PortalLayout({
         )}
       </nav>
 
-      <div className="border-t border-white/10 p-4">
+      <div className="border-t border-white/10 p-4 space-y-3">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          className="flex w-full items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
+        >
+          <span className="flex items-center gap-2">
+            {theme === 'dark' ? (
+              <Sun className="h-3.5 w-3.5 text-amber-300" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-[#8FB4E3]" />
+            )}
+            <span>{theme === 'dark' ? 'White Theme' : 'Dark Theme'}</span>
+          </span>
+          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-200">
+            {theme === 'dark' ? 'Dark' : 'White'}
+          </span>
+        </button>
+
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold text-white">{auth?.user?.name}</div>
@@ -256,7 +280,19 @@ export function PortalLayout({
             <Menu className="h-4 w-4" />
           </button>
           <BrandLogo subtitle="Billing Suite" />
-          <div className="w-7" />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+          >
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
         </header>
 
         <div className="flex-1 lg:overflow-y-auto print:overflow-visible">

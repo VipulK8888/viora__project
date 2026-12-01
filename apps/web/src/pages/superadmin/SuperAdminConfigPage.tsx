@@ -235,7 +235,7 @@ export function SuperAdminConfigPage() {
               <img
                 src={`/api/v1/superadmin/subscription/qr?v=${qrVersion}`}
                 alt="Subscription Payment QR"
-                className="h-36 w-36 rounded-lg border border-slate-200 bg-white object-contain p-1"
+                className="qr-light-surface h-36 w-36 rounded-lg border border-slate-200 bg-white object-contain p-1"
               />
             ) : (
               <div className="flex h-36 w-36 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-xs text-slate-400">

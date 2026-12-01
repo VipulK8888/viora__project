@@ -115,7 +115,7 @@ export function InvoicePreviewDocument({
               <img
                 src={`/api/v1/business/settings/logo?v=${encodeURIComponent(biz.logoPath)}`}
                 alt={biz.name}
-                className="h-12 w-12 rounded-lg bg-white object-contain p-1 border border-slate-200"
+                className="qr-light-surface h-12 w-12 rounded-lg bg-white object-contain p-1 border border-slate-200"
               />
             )}
             <div>

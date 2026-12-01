@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { LoadingPanel } from './components/ui';
 import { PortalLayout } from './components/PortalLayout';
 
@@ -248,11 +249,12 @@ function ProtectedSuperAdminPortal({ children }: { children: React.ReactNode }) 
 export function App() {
   return (
     <AppErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <MotionConfig reducedMotion="user">
-            <BrowserRouter>
-              <Suspense fallback={<LoadingPanel label="Loading Viora Bills..." />}>
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MotionConfig reducedMotion="user">
+              <BrowserRouter>
+                <Suspense fallback={<LoadingPanel label="Loading Viora Bills..." />}>
             <Routes>
               <Route path="/" element={<SmartHomeRedirect />} />
               <Route path="/login" element={<LoginPage />} />
@@ -446,6 +448,7 @@ export function App() {
         </MotionConfig>
       </AuthProvider>
     </QueryClientProvider>
+      </ThemeProvider>
     </AppErrorBoundary>
   );
 }
